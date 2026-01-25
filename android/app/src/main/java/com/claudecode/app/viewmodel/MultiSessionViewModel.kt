@@ -315,7 +315,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             val attachmentData = convertAttachments(attachments)
             val claudeSessionId = _sessions.value.find { it.id == sessionId }?.claudeSessionId
-            wsClient.sendPrompt(text, claudeSessionId, attachmentData)
+            wsClient.sendPrompt(text, claudeSessionId, attachmentData, Settings.skipPermissionsEnabled)
         }
     }
 

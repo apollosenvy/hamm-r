@@ -12,6 +12,7 @@ object Settings {
     private const val PREFS_NAME = "claude_code_prefs"
     private const val KEY_SERVER_HOST = "server_host"
     private const val KEY_SERVER_PORT = "server_port"
+    private const val KEY_SKIP_PERMISSIONS = "skip_permissions"
 
     private const val DEFAULT_HOST = "aegis.stonecat-macaroni.ts.net"
     private const val DEFAULT_PORT = 8765
@@ -21,9 +22,13 @@ object Settings {
     private val _serverUrl = MutableStateFlow("ws://$DEFAULT_HOST:$DEFAULT_PORT")
     val serverUrl: StateFlow<String> = _serverUrl
 
+    private val _skipPermissions = MutableStateFlow(false)
+    val skipPermissions: StateFlow<Boolean> = _skipPermissions
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         updateUrl()
+        _skipPermissions.value = prefs.getBoolean(KEY_SKIP_PERMISSIONS, false)
     }
 
     var serverHost: String
@@ -38,6 +43,13 @@ object Settings {
         set(value) {
             prefs.edit().putInt(KEY_SERVER_PORT, value).apply()
             updateUrl()
+        }
+
+    var skipPermissionsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SKIP_PERMISSIONS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SKIP_PERMISSIONS, value).apply()
+            _skipPermissions.value = value
         }
 
     private fun updateUrl() {

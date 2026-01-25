@@ -40,7 +40,9 @@ class Session:
     process: Optional[asyncio.subprocess.Process] = None
     pending_approvals: dict = field(default_factory=dict)
     cancelled: bool = False
-    temp_dir: Optional[Path] = None  # Temp directory for attachments
+    temp_dir: Optional[Path] = None
+    stdin_open: bool = True
+    result_received: bool = False
 
 
 @dataclass
@@ -78,13 +80,11 @@ class ClaudeBridge:
     def _save_attachment(self, attachment: Attachment) -> Path:
         """Save an attachment to the temp directory and return its path."""
         temp_dir = self._ensure_temp_dir()
-        # Sanitize filename to prevent path traversal
         safe_name = Path(attachment.filename).name
         if not safe_name:
             safe_name = f"attachment_{uuid.uuid4().hex[:8]}"
 
         file_path = temp_dir / safe_name
-        # Handle duplicates by adding suffix
         counter = 1
         while file_path.exists():
             stem = Path(safe_name).stem
@@ -104,8 +104,6 @@ class ClaudeBridge:
                 filename = item.get("filename", "unnamed")
                 data_b64 = item.get("data", "")
                 mime_type = item.get("mime_type", "application/octet-stream")
-
-                # Decode base64 data
                 data = base64.b64decode(data_b64)
                 attachments.append(Attachment(
                     filename=filename,
@@ -125,20 +123,30 @@ class ClaudeBridge:
 
     async def _send_to_claude(self, msg: dict):
         """Send JSON message to Claude CLI via stdin."""
+        if not self.session.stdin_open:
+            logger.warning("Cannot send to Claude - stdin is closed")
+            return False
+
         if self.session.process and self.session.process.stdin:
             try:
                 line = json.dumps(msg) + "\n"
+                logger.debug(f"Sending to Claude stdin: {msg.get('type', 'unknown')}")
                 self.session.process.stdin.write(line.encode())
                 await self.session.process.stdin.drain()
-                logger.info(f"Sent to Claude: {msg.get('type', 'unknown')}")
+                return True
             except Exception as e:
                 logger.error(f"Failed to send to Claude: {e}")
+                return False
+        return False
 
     async def handle_prompt(self, text: str, session_id: Optional[str] = None,
-                            attachments_data: Optional[list] = None):
+                            attachments_data: Optional[list] = None,
+                            skip_permissions: bool = False):
         """Execute Claude Code with the given prompt and optional attachments."""
         self.session.cancelled = False
         self.session.pending_approvals.clear()
+        self.session.stdin_open = True
+        self.session.result_received = False
 
         # Process attachments if provided
         attachment_paths: List[Path] = []
@@ -153,14 +161,22 @@ class ClaudeBridge:
                 "message": f"Received {len(attachment_paths)} attachment(s)"
             })
 
+        # Build command with appropriate permission mode
         cmd = [
             "claude",
             "--output-format", "stream-json",
             "--input-format", "stream-json",
             "--verbose",
-            "--dangerously-skip-permissions",  # TODO: implement proper approval flow
-            "--system-prompt", "The user is operating remotely via SSH from a phone using a mobile app. Keep responses concise and mobile-friendly.",
         ]
+
+        if skip_permissions:
+            cmd.append("--dangerously-skip-permissions")
+        else:
+            cmd.extend(["--permission-mode", "delegate"])
+
+        cmd.extend([
+            "--system-prompt", "The user is operating remotely via SSH from a phone using a mobile app. Keep responses concise and mobile-friendly.",
+        ])
 
         # Resume session if provided
         if session_id:
@@ -169,14 +185,11 @@ class ClaudeBridge:
         # Build prompt with attachment references
         full_prompt = text
         if attachment_paths:
-            # Add file paths and instruct Claude to view them
             files_list = "\n".join(f"  - {p}" for p in attachment_paths)
             if text:
                 full_prompt = f"{text}\n\n[User attached the following files - please read/view them to see their contents]:\n{files_list}"
             else:
                 full_prompt = f"[User sent the following files - please read/view them and describe or respond to what you see]:\n{files_list}"
-
-        # Note: with --input-format stream-json, we send the prompt via stdin, not -p
 
         logger.info(f"Executing: {' '.join(cmd)}")
 
@@ -190,7 +203,6 @@ class ClaudeBridge:
             )
 
             # Send the prompt via stdin as JSON
-            # Format: {"type": "user", "message": {"role": "user", "content": "..."}}
             prompt_msg = {
                 "type": "user",
                 "message": {
@@ -200,10 +212,8 @@ class ClaudeBridge:
             }
             await self._send_to_claude(prompt_msg)
 
-            # Close stdin to signal we're done sending (for now - approvals will need different handling)
-            if self.session.process.stdin:
-                self.session.process.stdin.close()
-                await self.session.process.stdin.wait_closed()
+            # Keep stdin open for approval responses (don't close it!)
+            logger.info("Stdin kept open for potential approval responses")
 
             # Process stdout line by line
             await self._process_output()
@@ -225,41 +235,53 @@ class ClaudeBridge:
 
         logger.info("Starting to read process output...")
 
-        # Use a custom reader to handle very long lines
-        # Default readline() has a 64KB limit which can be exceeded
         buffer = b""
-        MAX_LINE_SIZE = 10 * 1024 * 1024  # 10MB limit per line
+        MAX_LINE_SIZE = 10 * 1024 * 1024
 
         while True:
             if self.session.cancelled:
                 break
 
             try:
-                # Read chunks instead of lines to avoid limit issues
-                chunk = await self.session.process.stdout.read(65536)  # 64KB chunks
+                # Read with a timeout so we can check for cancellation
+                chunk = await asyncio.wait_for(
+                    self.session.process.stdout.read(65536),
+                    timeout=1.0
+                )
                 if not chunk:
-                    # Process any remaining buffer
                     if buffer:
                         await self._process_line(buffer.decode('utf-8', errors='replace'))
                     break
 
                 buffer += chunk
 
-                # Process complete lines from buffer
                 while b'\n' in buffer:
                     line, buffer = buffer.split(b'\n', 1)
                     if line:
                         await self._process_line(line.decode('utf-8', errors='replace'))
 
-                # Safety check: if buffer gets too large without newlines, process it anyway
                 if len(buffer) > MAX_LINE_SIZE:
                     logger.warning(f"Line exceeded {MAX_LINE_SIZE} bytes, processing anyway")
                     await self._process_line(buffer.decode('utf-8', errors='replace'))
                     buffer = b""
 
+            except asyncio.TimeoutError:
+                # Check if we've received the result and should exit
+                if self.session.result_received:
+                    logger.info("Result already received, exiting output loop")
+                    break
+                continue
             except Exception as e:
                 logger.error(f"Error reading output: {e}")
                 break
+
+        # Clean up
+        self.session.stdin_open = False
+        if self.session.process and self.session.process.stdin:
+            try:
+                self.session.process.stdin.close()
+            except:
+                pass
 
         # Wait for process to complete
         if self.session.process:
@@ -291,13 +313,11 @@ class ClaudeBridge:
         logger.debug(f"Stream event: {event_type}")
 
         if event_type == "system":
-            # Extract session ID
             if "session_id" in data:
                 self.session.session_id = data["session_id"]
                 logger.info(f"Session ID: {self.session.session_id}")
 
         elif event_type == "assistant":
-            # Assistant text message
             message = data.get("message", {})
             content = message.get("content", [])
             logger.debug(f"Assistant content blocks: {len(content)}")
@@ -315,7 +335,6 @@ class ClaudeBridge:
                     await self._handle_tool_use(block)
 
         elif event_type == "content_block_delta":
-            # Streaming text delta
             delta = data.get("delta", {})
             if delta.get("type") == "text_delta":
                 await self.send({
@@ -324,7 +343,6 @@ class ClaudeBridge:
                 })
 
         elif event_type == "tool_result":
-            # Tool completed - send status update
             tool_use_id = data.get("tool_use_id", "")
             await self.send({
                 "type": "tool_status",
@@ -333,22 +351,50 @@ class ClaudeBridge:
             })
 
         elif event_type == "result":
-            # Final result - session_id is at top level
             if "session_id" in data:
                 self.session.session_id = data["session_id"]
             logger.info(f"Result received, session: {self.session.session_id}")
+            self.session.result_received = True
+
+        elif event_type == "user":
+            # Check for "requires approval" in tool_result
+            message = data.get("message", {})
+            content = message.get("content", [])
+            for block in content:
+                if block.get("type") == "tool_result":
+                    result_content = block.get("content", "")
+                    tool_use_id = block.get("tool_use_id", "")
+                    if "requires approval" in result_content.lower():
+                        logger.info(f"Approval required for tool {tool_use_id}")
+                        if tool_use_id in self.session.pending_approvals:
+                            tool_info = self.session.pending_approvals[tool_use_id]
+                            await self.send({
+                                "type": "approval_request",
+                                "request_id": tool_use_id,
+                                "tool": tool_info.get("tool", "Bash"),
+                                "description": tool_info.get("description", result_content),
+                                "input": tool_info.get("input", {}),
+                                "message": result_content
+                            })
 
         elif event_type == "permission_request":
-            # Claude is asking for permission to use a tool
             await self._handle_permission_request(data)
 
     async def _handle_tool_use(self, tool_block: dict):
-        """Handle a tool use request, potentially requiring approval."""
+        """Handle a tool use request."""
         tool_name = tool_block.get("name", "unknown")
         tool_input = tool_block.get("input", {})
         tool_id = tool_block.get("id", "")
 
         description = self._get_tool_description(tool_name, tool_input)
+        logger.info(f"Tool use: {tool_name} - {description}")
+
+        # Store tool info for potential approval request later
+        self.session.pending_approvals[tool_id] = {
+            "tool": tool_name,
+            "input": tool_input,
+            "description": description,
+        }
 
         # Send tool status for the activity indicator
         await self.send({
@@ -370,27 +416,6 @@ class ClaudeBridge:
                 "input": tool_input
             })
 
-        # Check if this tool needs approval
-        # In stream-json mode, Claude handles approvals internally,
-        # but we can intercept permission requests
-        if self._needs_approval(tool_name, tool_input):
-            request_id = str(uuid.uuid4())[:8]
-
-            await self.send({
-                "type": "approval_request",
-                "request_id": request_id,
-                "tool": tool_name,
-                "description": description,
-                "input": tool_input
-            })
-
-            # Store pending approval
-            self.session.pending_approvals[request_id] = {
-                "tool": tool_name,
-                "input": tool_input,
-                "event": asyncio.Event()
-            }
-
     def _get_tool_description(self, tool: str, input_data: dict) -> str:
         """Generate human-readable description for tool use."""
         if tool == "Bash":
@@ -404,22 +429,16 @@ class ClaudeBridge:
         else:
             return f"Use tool: {tool}"
 
-    def _needs_approval(self, tool: str, input_data: dict) -> bool:
-        """Check if tool needs explicit approval."""
-        # In the current implementation, Claude CLI handles its own approvals
-        # This is a placeholder for future custom approval logic
-        return False
-
     async def _handle_permission_request(self, data: dict):
         """Handle a permission request from Claude CLI."""
-        tool_name = data.get("tool", {}).get("name", "unknown")
-        tool_input = data.get("tool", {}).get("input", {})
+        tool_data = data.get("tool", {})
+        tool_name = tool_data.get("name", "unknown")
+        tool_input = tool_data.get("input", {})
         request_id = data.get("id", str(uuid.uuid4())[:8])
 
         description = self._get_tool_description(tool_name, tool_input)
         logger.info(f"Permission request {request_id}: {tool_name} - {description}")
 
-        # Forward to app
         await self.send({
             "type": "approval_request",
             "request_id": request_id,
@@ -428,31 +447,55 @@ class ClaudeBridge:
             "input": tool_input
         })
 
-        # Store pending approval
         self.session.pending_approvals[request_id] = {
             "tool": tool_name,
             "input": tool_input,
+            "description": description,
         }
 
-    async def handle_approval_response(self, request_id: str, approved: bool):
+    async def handle_approval_response(self, request_id: str, approved: bool, always_approve: bool = False):
         """Handle approval/denial from client and send to Claude."""
-        logger.info(f"Approval response {request_id}: {'approved' if approved else 'denied'}")
+        logger.info(f"Approval response {request_id}: {'approved' if approved else 'denied'} (always={always_approve})")
 
-        # Send permission response to Claude CLI via stdin
-        response = {
-            "type": "permission_response",
-            "id": request_id,
-            "approved": approved
-        }
-        await self._send_to_claude(response)
+        tool_info = self.session.pending_approvals.get(request_id, {})
+        tool_name = tool_info.get("tool", "command")
 
-        # Clean up pending approval
+        if approved:
+            if always_approve:
+                follow_up = f"Yes, run that {tool_name} command. Always approve similar commands in this session."
+            else:
+                follow_up = f"Yes, approved. Please run that {tool_name} command."
+
+            msg = {
+                "type": "user",
+                "message": {
+                    "role": "user",
+                    "content": follow_up
+                }
+            }
+            success = await self._send_to_claude(msg)
+            if success:
+                logger.info(f"Sent approval follow-up to Claude")
+            else:
+                logger.error("Failed to send approval follow-up!")
+        else:
+            msg = {
+                "type": "user",
+                "message": {
+                    "role": "user",
+                    "content": f"No, do not run that command. Skip it and continue."
+                }
+            }
+            await self._send_to_claude(msg)
+            logger.info("Sent denial to Claude")
+
         if request_id in self.session.pending_approvals:
             del self.session.pending_approvals[request_id]
 
     async def handle_cancel(self):
         """Cancel the current operation."""
         self.session.cancelled = True
+        self.session.stdin_open = False
         if self.session.process:
             try:
                 self.session.process.terminate()
@@ -468,6 +511,7 @@ async def handle_client(websocket):
     """Handle a WebSocket client connection."""
     logger.info(f"Client connected: {websocket.remote_address}")
     bridge = ClaudeBridge(websocket)
+    prompt_task: Optional[asyncio.Task] = None
 
     try:
         async for message in websocket:
@@ -475,21 +519,43 @@ async def handle_client(websocket):
                 data = json.loads(message)
                 msg_type = data.get("type", "")
 
-                logger.info(f"Received message: {data}")
+                logger.info(f"Received message: {msg_type}")
+
                 if msg_type == "prompt":
                     text = data.get("text", "")
                     session_id = data.get("session_id")
-                    attachments = data.get("attachments")  # List of {filename, data, mime_type}
+                    attachments = data.get("attachments")
+                    skip_permissions = data.get("skip_permissions", False)
+
                     if text or attachments:
-                        await bridge.handle_prompt(text, session_id, attachments)
+                        # Cancel any existing prompt task
+                        if prompt_task and not prompt_task.done():
+                            logger.info("Cancelling previous prompt task for new prompt")
+                            await bridge.handle_cancel()
+                            prompt_task.cancel()
+                            try:
+                                await prompt_task
+                            except asyncio.CancelledError:
+                                pass
+                        # Run prompt handling as a background task
+                        prompt_task = asyncio.create_task(
+                            bridge.handle_prompt(text, session_id, attachments, skip_permissions)
+                        )
 
                 elif msg_type == "approval_response":
                     request_id = data.get("request_id", "")
                     approved = data.get("approved", False)
-                    await bridge.handle_approval_response(request_id, approved)
+                    always_approve = data.get("always_approve", False)
+                    await bridge.handle_approval_response(request_id, approved, always_approve)
 
                 elif msg_type == "cancel":
                     await bridge.handle_cancel()
+                    if prompt_task and not prompt_task.done():
+                        prompt_task.cancel()
+                        try:
+                            await prompt_task
+                        except asyncio.CancelledError:
+                            pass
 
                 else:
                     logger.warning(f"Unknown message type: {msg_type}")
@@ -502,7 +568,13 @@ async def handle_client(websocket):
         logger.info("Client disconnected")
     finally:
         await bridge.handle_cancel()
-        bridge._cleanup_temp_dir()  # Clean up any attachment files
+        if prompt_task and not prompt_task.done():
+            prompt_task.cancel()
+            try:
+                await prompt_task
+            except asyncio.CancelledError:
+                pass
+        bridge._cleanup_temp_dir()
 
 
 async def main():
@@ -525,7 +597,7 @@ async def main():
 
     async with websockets.serve(handle_client, HOST, PORT):
         logger.info("Server started. Waiting for connections...")
-        await asyncio.Future()  # Run forever
+        await asyncio.Future()
 
 
 if __name__ == "__main__":

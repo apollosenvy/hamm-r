@@ -66,7 +66,9 @@ sealed class ClientMessage {
         val text: String,
         @SerialName("session_id")
         val sessionId: String? = null,
-        val attachments: List<AttachmentData>? = null
+        val attachments: List<AttachmentData>? = null,
+        @SerialName("skip_permissions")
+        val skipPermissions: Boolean = false
     ) : ClientMessage()
 
     @Serializable
@@ -75,7 +77,9 @@ sealed class ClientMessage {
         val type: String = "approval_response",
         @SerialName("request_id")
         val requestId: String,
-        val approved: Boolean
+        val approved: Boolean,
+        @SerialName("always_approve")
+        val alwaysApprove: Boolean = false
     ) : ClientMessage()
 
     @Serializable

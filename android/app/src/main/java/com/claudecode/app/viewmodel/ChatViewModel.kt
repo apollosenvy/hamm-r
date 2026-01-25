@@ -193,7 +193,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // Convert attachments to base64 and send
         viewModelScope.launch {
             val attachmentData = convertAttachments(attachments)
-            wsClient.sendPrompt(text, sessionId, attachmentData)
+            wsClient.sendPrompt(text, sessionId, attachmentData, Settings.skipPermissionsEnabled)
             _pendingAttachments.value = emptyList()
         }
     }

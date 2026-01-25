@@ -153,17 +153,18 @@ class WebSocketClient(
         _connectionState.value = ConnectionState.DISCONNECTED
     }
 
-    fun sendPrompt(text: String, sessionId: String? = null, attachments: List<AttachmentData>? = null) {
+    fun sendPrompt(text: String, sessionId: String? = null, attachments: List<AttachmentData>? = null, skipPermissions: Boolean = false) {
         val message = ClientMessage.Prompt(
             text = text,
             sessionId = sessionId,
-            attachments = attachments?.takeIf { it.isNotEmpty() }
+            attachments = attachments?.takeIf { it.isNotEmpty() },
+            skipPermissions = skipPermissions
         )
         send(json.encodeToString(ClientMessage.Prompt.serializer(), message))
     }
 
-    fun sendApprovalResponse(requestId: String, approved: Boolean) {
-        val message = ClientMessage.ApprovalResponse(requestId = requestId, approved = approved)
+    fun sendApprovalResponse(requestId: String, approved: Boolean, alwaysApprove: Boolean = false) {
+        val message = ClientMessage.ApprovalResponse(requestId = requestId, approved = approved, alwaysApprove = alwaysApprove)
         send(json.encodeToString(ClientMessage.ApprovalResponse.serializer(), message))
     }
 
