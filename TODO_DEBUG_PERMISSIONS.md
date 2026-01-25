@@ -1,64 +1,59 @@
-# Debug Permission/Approval Flow
+# Debug Permission/Approval Flow - COMPLETED ✅
 
-## Current State
-- Working app at `/home/aegis/Projects/claude-termux-app/`
-- Production server uses `--dangerously-skip-permissions` (bandaid)
-- Debug server created at `termux/server_debug.py` (port 8766)
+## Summary
+Successfully implemented permission/approval flow for Claude Code CLI.
 
-## The Problem
-When NOT using `--dangerously-skip-permissions`:
-1. Claude sends `permission_request` events via stdout
-2. We need to respond with `permission_response` via stdin
-3. **BUG**: Production server closes stdin after sending prompt (lines 203-206)
-4. Can't send approval responses because stdin is closed
+## What Was Done
 
-## Debug Steps
+### Android App
+- Added `skipPermissions` setting in Settings.kt
+- Added toggle switch in SettingsScreen.kt ("Skip Permission Prompts")
+- Added `skip_permissions` field to Prompt messages
+- Added `always_approve` field to ApprovalResponse messages
+- ViewModels now pass the setting when sending prompts
 
-### 1. Start the debug server
-```bash
-cd ~/Projects/claude-termux-app/termux
-python server_debug.py
+### Server (termux/server.py)
+- Uses `--permission-mode delegate` by default
+- Falls back to `--dangerously-skip-permissions` if setting is enabled
+- Runs prompt handling as background task (allows cancel/approval during execution)
+- Detects "requires approval" errors from CLI
+- Sends `approval_request` to app with command details
+- Handles `approval_response` by sending follow-up message to Claude
+- Properly exits output loop after receiving result
+
+## How It Works
+
+1. User sends command that needs approval (e.g., `wget google.com`)
+2. Claude CLI tries to execute → returns "requires approval" error
+3. Server detects this, sends `approval_request` to app
+4. App shows popup dialog with command details
+5. User taps Approve/Deny
+6. Server sends follow-up message to Claude: "Yes, run that command"
+7. Claude retries the command
+
+## Testing
+
+Send any command not in your ~/.claude/settings.json allow list:
+- `wget google.com`
+- `ssh localhost`
+- `nc -l 1234`
+
+The approval popup should appear in the app.
+
+## Git History
+
 ```
-It runs on port **8766** (not 8765) so both can run simultaneously.
-
-### 2. Update Android app to connect to port 8766
-Either:
-- Change Settings in the app to use port 8766
-- Or edit `Settings.kt` to change default port
-
-### 3. Test with a prompt that triggers approval
-Send: "create a file called test.txt"
-
-### 4. Check the debug server logs
-Look for:
-- `!!! PERMISSION REQUEST RECEIVED` - shows exact JSON format
-- `!!! APPROVAL RESPONSE` - confirms app sent response
-- `>>> Sending to Claude stdin` - confirms response was sent to Claude
-
-### 5. Verify the permission_response format
-Claude CLI expects (need to verify exact format):
-```json
-{"type": "permission_response", "id": "<request_id>", "approved": true}
+ac93abc - Working version before permission debugging (master)
+e18e7c2 - Fix permission approval flow with delegate mode
+3e84fe4 - Add skip permissions toggle and update production server
 ```
 
-## Key Files
-- `termux/server.py` - Production (with skip-permissions)
-- `termux/server_debug.py` - Debug version (no skip, verbose logging)
-- `android/app/.../model/Message.kt` - Message types including ApprovalRequest
-- `android/app/.../viewmodel/MultiSessionViewModel.kt` - Handles approval responses
+## Files Changed
 
-## Fix Strategy
-Once we confirm the exact message format works:
-1. Update production `server.py` to NOT close stdin after prompt
-2. Use read timeout instead of blocking reads
-3. Keep stdin open until process completes or is cancelled
-4. The approval popup UI already exists in the Android app
-
-## Git Setup (Not Done Yet)
-```bash
-cd ~/Projects/claude-termux-app
-git init
-git add -A
-git commit -m "Working version before permission debugging"
-git checkout -b debug-permissions
-```
+- `android/app/.../Settings.kt` - Added skipPermissions setting
+- `android/app/.../SettingsScreen.kt` - Added toggle UI
+- `android/app/.../model/Message.kt` - Added message fields
+- `android/app/.../network/WebSocketClient.kt` - Pass settings
+- `android/app/.../viewmodel/*.kt` - Use settings
+- `termux/server.py` - Full permission handling implementation
+- `termux/server_debug.py` - Debug version (can be removed)
