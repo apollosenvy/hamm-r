@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#1A1A2E</color>
+    <color name="code_background">#0D1117</color>
+    <color name="error">#FF4757</color>
+    <color name="ic_launcher_background">#1A1A2E</color>
+    <color name="on_background">#E0E0E0</color>
+    <color name="on_primary">#000000</color>
+    <color name="on_secondary">#000000</color>
+    <color name="on_surface">#E0E0E0</color>
+    <color name="primary">#00FF88</color>
+    <color name="primary_variant">#00CC6A</color>
+    <color name="secondary">#0F94D2</color>
+    <color name="secondary_variant">#00D4FF</color>
+    <color name="surface">#16213E</color>
+    <color name="surface_variant">#0F3460</color>
+    <color name="warning">#FFBE0B</color>
+    <style name="Theme.ClaudeCode" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorBackground">@color/background</item>
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:navigationBarColor">@color/background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

@@ -1,0 +1,381 @@
+package com.claudecode.app.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import android.util.Base64
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.claudecode.app.Settings
+import com.claudecode.app.model.ActiveTask
+import com.claudecode.app.model.ApprovalRequest
+import com.claudecode.app.model.Attachment
+import com.claudecode.app.model.AttachmentData
+import com.claudecode.app.model.ChatMessage
+import com.claudecode.app.model.ConnectionState
+import com.claudecode.app.model.MAX_SESSIONS
+import com.claudecode.app.model.MessageRole
+import com.claudecode.app.model.ServerMessage
+import com.claudecode.app.model.Session
+import com.claudecode.app.network.WebSocketClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * ViewModel for managing multiple chat sessions (tabs).
+ */
+class MultiSessionViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val wsClient = WebSocketClient(Settings.getWebSocketUrl())
+
+    // All sessions
+    private val _sessions = MutableStateFlow<List<Session>>(listOf(Session()))
+    val sessions: StateFlow<List<Session>> = _sessions.asStateFlow()
+
+    // Currently active session ID
+    private val _activeSessionId = MutableStateFlow(_sessions.value.first().id)
+    val activeSessionId: StateFlow<String> = _activeSessionId.asStateFlow()
+
+    // Connection state (shared across all sessions)
+    private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
+    val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    // Track which session is currently receiving responses
+    private var respondingSessionId: String? = null
+
+    init {
+        observeConnection()
+        observeMessages()
+        observeServerUrl()
+        connect()
+    }
+
+    // ==================== Session Management ====================
+
+    val activeSession: Session?
+        get() = _sessions.value.find { it.id == _activeSessionId.value }
+
+    fun createSession(): Boolean {
+        if (_sessions.value.size >= MAX_SESSIONS) {
+            return false
+        }
+        val newSession = Session()
+        _sessions.update { it + newSession }
+        _activeSessionId.value = newSession.id
+        return true
+    }
+
+    fun switchToSession(sessionId: String) {
+        if (_sessions.value.any { it.id == sessionId }) {
+            _activeSessionId.value = sessionId
+        }
+    }
+
+    fun closeSession(sessionId: String) {
+        val currentSessions = _sessions.value
+        if (currentSessions.size <= 1) {
+            // Don't close the last session, just clear it
+            clearSession(sessionId)
+            return
+        }
+
+        val index = currentSessions.indexOfFirst { it.id == sessionId }
+        _sessions.update { it.filter { s -> s.id != sessionId } }
+
+        // If we closed the active session, switch to an adjacent one
+        if (_activeSessionId.value == sessionId) {
+            val newIndex = (index - 1).coerceAtLeast(0)
+            _activeSessionId.value = _sessions.value[newIndex].id
+        }
+    }
+
+    fun clearSession(sessionId: String) {
+        updateSession(sessionId) { session ->
+            session.copy(
+                messages = emptyList(),
+                claudeSessionId = null,
+                title = "New Chat",
+                isLoading = false,
+                streamingContent = null,
+                streamingMessageId = null,
+                pendingAttachments = emptyList(),
+                pendingApproval = null
+            )
+        }
+    }
+
+    private fun updateSession(sessionId: String, transform: (Session) -> Session) {
+        _sessions.update { sessions ->
+            sessions.map { if (it.id == sessionId) transform(it) else it }
+        }
+    }
+
+    // ==================== Connection ====================
+
+    private fun observeServerUrl() {
+        viewModelScope.launch {
+            Settings.serverUrl.collect { url ->
+                wsClient.updateServerUrl(url)
+            }
+        }
+    }
+
+    private fun observeConnection() {
+        viewModelScope.launch {
+            wsClient.connectionState.collect { state ->
+                _connectionState.value = state
+            }
+        }
+    }
+
+    fun connect() {
+        wsClient.connect()
+    }
+
+    fun disconnect() {
+        wsClient.disconnect()
+    }
+
+    // ==================== Message Handling ====================
+
+    private fun observeMessages() {
+        viewModelScope.launch {
+            wsClient.messages.collect { serverMessage ->
+                handleServerMessage(serverMessage)
+            }
+        }
+    }
+
+    private fun handleServerMessage(message: ServerMessage) {
+        // Route message to the session that's currently expecting a response
+        val targetSessionId = respondingSessionId ?: _activeSessionId.value
+
+        when (message) {
+            is ServerMessage.Message -> {
+                // Finalize any streaming content first
+                finalizeStreamingMessage(targetSessionId)
+
+                val role = when (message.role) {
+                    "assistant" -> MessageRole.ASSISTANT
+                    "tool_use" -> MessageRole.TOOL_USE
+                    else -> MessageRole.SYSTEM
+                }
+
+                val chatMessage = ChatMessage(
+                    role = role,
+                    content = message.content ?: "",
+                    tool = message.tool,
+                    toolInput = message.input
+                )
+                addMessage(targetSessionId, chatMessage)
+            }
+
+            is ServerMessage.Delta -> {
+                updateSession(targetSessionId) { session ->
+                    val currentContent = session.streamingContent ?: ""
+                    val newContent = currentContent + message.content
+
+                    if (session.streamingMessageId == null) {
+                        // Create new streaming message
+                        val newMessage = ChatMessage(
+                            role = MessageRole.ASSISTANT,
+                            content = message.content
+                        )
+                        session.copy(
+                            messages = session.messages + newMessage,
+                            streamingContent = newContent,
+                            streamingMessageId = newMessage.id
+                        )
+                    } else {
+                        // Update existing streaming message
+                        session.copy(
+                            messages = session.messages.map { msg ->
+                                if (msg.id == session.streamingMessageId) {
+                                    msg.copy(content = newContent)
+                                } else msg
+                            },
+                            streamingContent = newContent
+                        )
+                    }
+                }
+            }
+
+            is ServerMessage.ApprovalRequest -> {
+                updateSession(targetSessionId) { session ->
+                    session.copy(
+                        pendingApproval = ApprovalRequest(
+                            requestId = message.requestId,
+                            tool = message.tool,
+                            description = message.description,
+                            input = message.input
+                        )
+                    )
+                }
+            }
+
+            is ServerMessage.Complete -> {
+                finalizeStreamingMessage(targetSessionId)
+                updateSession(targetSessionId) { session ->
+                    session.copy(
+                        isLoading = false,
+                        activeTasks = emptyList(),  // Clear all tasks on complete
+                        claudeSessionId = message.sessionId ?: session.claudeSessionId,
+                        title = session.generateTitle()
+                    )
+                }
+                respondingSessionId = null
+            }
+
+            is ServerMessage.Error -> {
+                finalizeStreamingMessage(targetSessionId)
+                updateSession(targetSessionId) { session ->
+                    session.copy(
+                        isLoading = false,
+                        activeTasks = emptyList(),  // Clear tasks on error
+                        messages = session.messages + ChatMessage(
+                            role = MessageRole.SYSTEM,
+                            content = "Error: ${message.message}"
+                        )
+                    )
+                }
+                respondingSessionId = null
+            }
+
+            is ServerMessage.ToolStatus -> {
+                updateSession(targetSessionId) { session ->
+                    when (message.status) {
+                        "running" -> {
+                            val task = ActiveTask(
+                                toolId = message.toolId,
+                                tool = message.tool ?: "Unknown",
+                                description = message.description ?: ""
+                            )
+                            session.copy(activeTasks = session.activeTasks + task)
+                        }
+                        "complete" -> {
+                            session.copy(
+                                activeTasks = session.activeTasks.filter { it.toolId != message.toolId }
+                            )
+                        }
+                        else -> session
+                    }
+                }
+            }
+        }
+    }
+
+    private fun finalizeStreamingMessage(sessionId: String) {
+        updateSession(sessionId) { session ->
+            session.copy(
+                streamingContent = null,
+                streamingMessageId = null
+            )
+        }
+    }
+
+    private fun addMessage(sessionId: String, message: ChatMessage) {
+        updateSession(sessionId) { session ->
+            session.copy(messages = session.messages + message)
+        }
+    }
+
+    // ==================== User Actions ====================
+
+    fun sendMessage(text: String) {
+        val sessionId = _activeSessionId.value
+        val session = _sessions.value.find { it.id == sessionId } ?: return
+
+        if (text.isBlank() && session.pendingAttachments.isEmpty()) return
+
+        val attachments = session.pendingAttachments.toList()
+
+        // Add user message
+        val userMessage = ChatMessage(
+            role = MessageRole.USER,
+            content = text,
+            attachments = attachments
+        )
+
+        updateSession(sessionId) { s ->
+            s.copy(
+                messages = s.messages + userMessage,
+                isLoading = true,
+                pendingAttachments = emptyList()
+            )
+        }
+
+        // Mark this session as the one expecting responses
+        respondingSessionId = sessionId
+
+        // Send to server
+        viewModelScope.launch {
+            val attachmentData = convertAttachments(attachments)
+            val claudeSessionId = _sessions.value.find { it.id == sessionId }?.claudeSessionId
+            wsClient.sendPrompt(text, claudeSessionId, attachmentData)
+        }
+    }
+
+    private suspend fun convertAttachments(attachments: List<Attachment>): List<AttachmentData> {
+        return withContext(Dispatchers.IO) {
+            attachments.mapNotNull { attachment ->
+                try {
+                    val contentResolver = getApplication<Application>().contentResolver
+                    val bytes = contentResolver.openInputStream(attachment.uri)?.use { it.readBytes() }
+                    bytes?.let {
+                        AttachmentData(
+                            filename = attachment.filename,
+                            data = Base64.encodeToString(it, Base64.NO_WRAP),
+                            mimeType = attachment.mimeType
+                        )
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
+    }
+
+    fun addAttachment(uri: Uri, filename: String, mimeType: String, size: Long) {
+        val attachment = Attachment(uri, filename, mimeType, size)
+        updateSession(_activeSessionId.value) { session ->
+            session.copy(pendingAttachments = session.pendingAttachments + attachment)
+        }
+    }
+
+    fun removeAttachment(attachment: Attachment) {
+        updateSession(_activeSessionId.value) { session ->
+            session.copy(pendingAttachments = session.pendingAttachments - attachment)
+        }
+    }
+
+    fun approveRequest(approved: Boolean) {
+        val sessionId = _activeSessionId.value
+        val session = _sessions.value.find { it.id == sessionId } ?: return
+
+        session.pendingApproval?.let { request ->
+            wsClient.sendApprovalResponse(request.requestId, approved)
+            updateSession(sessionId) { s -> s.copy(pendingApproval = null) }
+        }
+    }
+
+    fun cancelRequest() {
+        wsClient.sendCancel()
+        updateSession(_activeSessionId.value) { session ->
+            session.copy(
+                isLoading = false,
+                streamingContent = null,
+                streamingMessageId = null
+            )
+        }
+        respondingSessionId = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        wsClient.disconnect()
+    }
+}

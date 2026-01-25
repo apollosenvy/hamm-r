@@ -1,0 +1,30 @@
+TODO: Build and push claude-termux-app APK to phone
+
+== CHANGES MADE ==
+
+1. InputBar.kt: Removed duplicate 'Claude is thinking...' from input placeholder
+   (now always shows 'Message Claude...')
+
+2. server.py: Added --system-prompt for mobile context
+
+3. NEW: Multi-session tabs (up to 5 parallel sessions)
+   - Session.kt: New data model for sessions
+   - MultiSessionViewModel.kt: Manages multiple sessions, routes messages correctly
+   - SessionTabBar.kt: Tab bar UI with close buttons and new tab button
+   - ChatScreen.kt: Updated to use MultiSessionViewModel and show tabs
+
+== BUILD COMMAND ==
+
+cd /home/aegis/claude-termux-app/android && ./gradlew assembleDebug
+
+== APK LOCATION ==
+
+/home/aegis/claude-termux-app/android/app/build/outputs/apk/debug/app-debug.apk
+
+== INSTALL ==
+
+adb install -r /home/aegis/claude-termux-app/android/app/build/outputs/apk/debug/app-debug.apk
+
+== NOT YET IMPLEMENTED ==
+
+- Session persistence (sessions lost on app restart) - can add later if needed
