@@ -1,0 +1,424 @@
+# Claude Code Mobile -- WebSocket Protocol Specification
+
+## Overview
+
+The Claude Code Mobile protocol is a JSON-over-WebSocket protocol that bridges mobile clients to the Claude Code CLI. A single WebSocket connection carries multiplexed messages for up to 5 concurrent tab sessions, identified by the `session_id` field.
+
+## Connection
+
+- **Default endpoint:** `ws://host:8765` (or `wss://host:8765` with TLS)
+- **Max message size:** 50MB (enforced server-side)
+- **Ping interval:** 30 seconds (client-side, OkHttp/URLSession)
+- **Reconnect:** Exponential backoff, max 5 attempts, starting at 1s, capped at 30s
+
+## Connection Handshake
+
+### Without Authentication
+
+The client connects and immediately begins sending messages. No handshake is required.
+
+### With Authentication
+
+When the server is started with `--auth-token` or the `AUTH_TOKEN` environment variable is set, the client must authenticate within 10 seconds of connecting.
+
+**Step 1:** Client sends auth message:
+
+```json
+{
+  "type": "auth",
+  "token": "your-secret-token"
+}
+```
+
+**Step 2a:** Server responds with success:
+
+```json
+{
+  "type": "auth_ok"
+}
+```
+
+**Step 2b:** Server responds with failure (then closes connection with code 4003):
+
+```json
+{
+  "type": "error",
+  "message": "Authentication failed"
+}
+```
+
+**Timeout:** If the client does not send an auth message within 10 seconds, the server closes the connection with code 4001.
+
+### Close Codes
+
+| Code | Meaning |
+|------|---------|
+| 1000 | Normal close |
+| 1001 | Server shutting down |
+| 4001 | Authentication timeout |
+| 4002 | Invalid JSON in auth message |
+| 4003 | Authentication failed / message too large |
+
+---
+
+## Client to Server Messages
+
+### `auth`
+
+Authenticate with the server. Must be the first message when auth is enabled.
+
+```json
+{
+  "type": "auth",
+  "token": "your-secret-token"
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `type` | string | yes | Must be `"auth"` |
+| `token` | string | yes | Authentication token matching server's `AUTH_TOKEN` |
+
+### `prompt`
+
+Send a prompt to Claude Code. Spawns a new CLI subprocess (or resumes an existing session).
+
+```json
+{
+  "type": "prompt",
+  "session_id": "uuid-of-tab",
+  "text": "Create a hello world script in Python",
+  "claude_session_id": "cli-session-uuid-or-null",
+  "skip_permissions": false,
+  "attachments": [
+    {
+      "filename": "screenshot.png",
+      "data": "base64-encoded-file-contents...",
+      "mime_type": "image/png"
+    }
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `type` | string | yes | Must be `"prompt"` |
+| `session_id` | string | no | Tab session ID for routing. Defaults to `"__default__"` if omitted. |
+| `text` | string | conditional | Prompt text. Required if `attachments` is absent or empty. |
+| `claude_session_id` | string | no | CLI session ID from a previous `complete` message. Passed as `--resume` to the CLI. |
+| `skip_permissions` | boolean | no | If `true`, CLI runs with `--dangerously-skip-permissions` instead of `--permission-mode delegate`. Default `false`. |
+| `attachments` | array | no | File attachments. Each entry has `filename`, `data` (base64), and `mime_type`. |
+
+**Rate limit:** 30 prompts per minute per session. If exceeded, the server responds with an `error` message containing the retry delay.
+
+### `approval_response`
+
+Respond to a tool approval request from the server.
+
+```json
+{
+  "type": "approval_response",
+  "session_id": "uuid-of-tab",
+  "request_id": "tool-use-id-or-permission-id",
+  "approved": true,
+  "always_approve": false
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `type` | string | yes | Must be `"approval_response"` |
+| `session_id` | string | no | Tab session ID for routing. Defaults to `"__default__"`. |
+| `request_id` | string | yes | The `request_id` from the corresponding `approval_request`. |
+| `approved` | boolean | no | Whether to allow the tool execution. Default `false`. |
+| `always_approve` | boolean | no | If `true`, tells Claude to auto-approve similar commands for the remainder of the session. Default `false`. |
+
+### `cancel`
+
+Cancel the running Claude CLI subprocess for a session.
+
+```json
+{
+  "type": "cancel",
+  "session_id": "uuid-of-tab"
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `type` | string | yes | Must be `"cancel"` |
+| `session_id` | string | no | Tab session ID for routing. Defaults to `"__default__"`. |
+
+The server sends SIGTERM to the subprocess, waits 0.5 seconds, then SIGKILL if still running.
+
+---
+
+## Server to Client Messages
+
+All server-to-client messages include a `session_id` field set by the server to match the tab session ID of the originating request.
+
+### `message`
+
+A complete message block from Claude (assistant text or tool use).
+
+```json
+{
+  "type": "message",
+  "session_id": "uuid-of-tab",
+  "role": "assistant",
+  "content": "Here's your hello world script:\n\n```python\nprint('Hello, world!')\n```"
+}
+```
+
+```json
+{
+  "type": "message",
+  "session_id": "uuid-of-tab",
+  "role": "tool_use",
+  "tool": "Bash",
+  "input": {
+    "command": "python3 hello.py"
+  }
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"message"` |
+| `session_id` | string | Tab session ID for routing |
+| `role` | string | One of `"assistant"`, `"tool_use"`, or `"system"` |
+| `content` | string | Text content (for `assistant` and `system` roles) |
+| `tool` | string | Tool name (for `tool_use` role only) |
+| `input` | object | Tool input parameters (for `tool_use` role only) |
+
+**Note:** Tool use messages are only sent for "significant" tools. Read-only tools (Read, Glob, Grep, Task, TodoWrite, WebFetch, WebSearch) are suppressed from the chat stream but still emit `tool_status` events.
+
+### `delta`
+
+A streaming text fragment from Claude's response. Clients accumulate these into a single assistant message until the next `message` or `complete` event.
+
+```json
+{
+  "type": "delta",
+  "session_id": "uuid-of-tab",
+  "content": "Here's your "
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"delta"` |
+| `session_id` | string | Tab session ID for routing |
+| `content` | string | Text fragment to append to the current streaming message |
+
+### `approval_request`
+
+Claude needs permission to execute a tool. The client should display a dialog and respond with `approval_response`.
+
+```json
+{
+  "type": "approval_request",
+  "session_id": "uuid-of-tab",
+  "request_id": "toolu_abc123",
+  "tool": "Bash",
+  "description": "Run command: rm -rf /tmp/test",
+  "input": {
+    "command": "rm -rf /tmp/test"
+  }
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"approval_request"` |
+| `session_id` | string | Tab session ID for routing |
+| `request_id` | string | Unique ID for this approval request. Use this in the `approval_response`. |
+| `tool` | string | Tool name (e.g., `"Bash"`, `"Write"`, `"Edit"`) |
+| `description` | string | Human-readable description of what the tool will do |
+| `input` | object | Raw tool input parameters |
+
+### `complete`
+
+The Claude CLI subprocess has finished processing. Signals the end of a prompt-response cycle.
+
+```json
+{
+  "type": "complete",
+  "session_id": "uuid-of-tab",
+  "claude_session_id": "cli-session-uuid"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"complete"` |
+| `session_id` | string | Tab session ID for routing |
+| `claude_session_id` | string | CLI session ID. Store this and include it as `claude_session_id` in the next `prompt` to continue the conversation. |
+
+### `error`
+
+An error occurred during processing.
+
+```json
+{
+  "type": "error",
+  "session_id": "uuid-of-tab",
+  "message": "Rate limit exceeded (30 prompts/minute). Try again in 45 seconds."
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"error"` |
+| `session_id` | string | Tab session ID for routing (may be absent for connection-level errors) |
+| `message` | string | Human-readable error description |
+
+### `tool_status`
+
+Status update for a tool execution. Used to show activity indicators in the client.
+
+```json
+{
+  "type": "tool_status",
+  "session_id": "uuid-of-tab",
+  "status": "running",
+  "tool_id": "toolu_abc123",
+  "tool": "Bash",
+  "description": "Run command: npm install"
+}
+```
+
+```json
+{
+  "type": "tool_status",
+  "session_id": "uuid-of-tab",
+  "status": "complete",
+  "tool_id": "toolu_abc123"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"tool_status"` |
+| `session_id` | string | Tab session ID for routing |
+| `status` | string | `"running"` when a tool starts, `"complete"` when it finishes |
+| `tool_id` | string | Unique tool use ID from the CLI |
+| `tool` | string | Tool name (present on `"running"` status) |
+| `description` | string | Human-readable description (present on `"running"` status) |
+
+---
+
+## Session Routing
+
+### The `session_id` Field
+
+Every message in both directions carries a `session_id` field that identifies which tab/session the message belongs to. This enables multiplexing multiple independent Claude conversations over a single WebSocket connection.
+
+- **Client to server:** The client sets `session_id` to the UUID of the active tab.
+- **Server to client:** The server tags every outbound message with the `session_id` of the `ClaudeBridge` that produced it.
+
+### Backward Compatibility
+
+For clients that do not send a `session_id`, the server uses the default value `"__default__"`. This maintains compatibility with single-session clients that predate the multi-tab feature.
+
+Messages from the server that originate from the `"__default__"` session will have `session_id` set to `"__default__"`.
+
+---
+
+## Typical Message Sequence
+
+### Simple Prompt
+
+```
+Client                          Server
+  |                               |
+  |--- prompt (session_id=A) ---->|
+  |                               |  [spawns claude CLI subprocess]
+  |                               |  [sends prompt via stdin]
+  |<-- delta (session_id=A) ------|
+  |<-- delta (session_id=A) ------|
+  |<-- delta (session_id=A) ------|
+  |<-- message (session_id=A) ----|  [complete assistant text block]
+  |<-- complete (session_id=A) ---|  [includes claude_session_id]
+  |                               |
+```
+
+### Prompt with Tool Approval
+
+```
+Client                          Server
+  |                               |
+  |--- prompt (session_id=A) ---->|
+  |                               |  [claude wants to run a command]
+  |<-- tool_status (running) -----|
+  |<-- message (tool_use) --------|
+  |<-- approval_request ----------|  [tool needs permission]
+  |                               |
+  |--- approval_response -------->|  [user approves]
+  |                               |  [forwards approval to CLI stdin]
+  |<-- tool_status (complete) ----|
+  |<-- delta ---------------------|
+  |<-- message -------------------|
+  |<-- complete ------------------|
+  |                               |
+```
+
+### Concurrent Sessions
+
+```
+Client                          Server
+  |                               |
+  |--- prompt (session_id=A) ---->|  [spawns CLI for session A]
+  |--- prompt (session_id=B) ---->|  [spawns CLI for session B]
+  |                               |
+  |<-- delta (session_id=A) ------|  [responses interleave]
+  |<-- delta (session_id=B) ------|
+  |<-- delta (session_id=A) ------|
+  |<-- complete (session_id=B) ---|
+  |<-- delta (session_id=A) ------|
+  |<-- complete (session_id=A) ---|
+  |                               |
+```
+
+---
+
+## Error Handling
+
+### Validation Errors
+
+The server validates all inbound messages against the schema defined in `VALID_MESSAGE_TYPES`. Invalid messages receive an `error` response and are not processed.
+
+### Subprocess Timeout
+
+If a Claude CLI subprocess produces no output for 10 minutes, the server kills it and sends an error:
+
+```json
+{
+  "type": "error",
+  "session_id": "...",
+  "message": "Claude CLI timed out after 10 minutes of inactivity"
+}
+```
+
+### Rate Limiting
+
+When a session exceeds 30 prompts per minute:
+
+```json
+{
+  "type": "error",
+  "session_id": "...",
+  "message": "Rate limit exceeded (30 prompts/minute). Try again in 45 seconds."
+}
+```
+
+### CLI Not Found
+
+If the `claude` binary is not in PATH:
+
+```json
+{
+  "type": "error",
+  "message": "Claude Code CLI not found. Install with: curl -fsSL https://claude.ai/install.sh | bash"
+}
+```

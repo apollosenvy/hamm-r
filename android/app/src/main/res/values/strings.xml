@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">Claude Code</string>
+
+    <!-- Connection States -->
+    <string name="connection_connected">Connected</string>
+    <string name="connection_connecting">Connecting\u2026</string>
+    <string name="connection_disconnected">Disconnected</string>
+    <string name="connection_error">Error</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_title">Claude Code</string>
+    <string name="chat_reconnect">Reconnect</string>
+    <string name="chat_menu">Menu</string>
+    <string name="chat_settings">Settings</string>
+    <string name="chat_clear">Clear Chat</string>
+    <string name="chat_thinking">Claude is thinking\u2026</string>
+    <string name="chat_message_placeholder">Message Claude\u2026</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_cancel">Cancel</string>
+    <string name="chat_attach_file">Attach file</string>
+    <string name="chat_remove_attachment">Remove attachment</string>
+
+    <!-- Empty State -->
+    <string name="empty_not_connected">Not Connected</string>
+    <string name="empty_server_hint">Make sure the server is running:\npython server.py</string>
+    <string name="empty_cursor">&gt; _</string>
+    <string name="empty_ask_claude">Ask Claude anything</string>
+
+    <!-- Session Tabs -->
+    <string name="session_new_tab">New tab</string>
+    <string name="session_close_tab">Close tab</string>
+    <string name="session_new_chat">New Chat</string>
+    <string name="session_loading">Loading</string>
+
+    <!-- Attachment Chooser -->
+    <string name="attach_title">Attach</string>
+    <string name="attach_prompt">What would you like to attach?</string>
+    <string name="attach_photos">Photos</string>
+    <string name="attach_files">Files</string>
+    <string name="attach_size_warning">File is larger than 10 MB. Upload may be slow.</string>
+    <string name="attach_size_blocked">File exceeds 50 MB limit.</string>
+
+    <!-- Approval Dialog -->
+    <string name="approval_title">Tool Approval Required</string>
+    <string name="approval_approve">Approve</string>
+    <string name="approval_deny">Deny</string>
+    <string name="approval_auto_deny">Auto-deny in %1$ds</string>
+    <string name="approval_auto_deny_urgent">Auto-deny in %1$ds</string>
+
+    <!-- Tool Names -->
+    <string name="tool_bash">Bash</string>
+    <string name="tool_edit">Edit</string>
+    <string name="tool_write">Write</string>
+    <string name="tool_read">Read</string>
+    <string name="tool_grep">Grep</string>
+    <string name="tool_glob">Glob</string>
+    <string name="tool_unknown">Tool</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_server_connection">Server Connection</string>
+    <string name="settings_host_label">Host / IP Address</string>
+    <string name="settings_host_hint">e.g., 192.168.1.100 or localhost</string>
+    <string name="settings_port_label">Port</string>
+    <string name="settings_port_hint">8765</string>
+    <string name="settings_use_wss">Use Secure WebSocket (WSS)</string>
+    <string name="settings_use_wss_desc">Enable TLS encryption for remote connections</string>
+    <string name="settings_auth_token_label">Auth Token</string>
+    <string name="settings_auth_token_hint">Leave empty if server has no auth</string>
+    <string name="settings_permissions">Permissions</string>
+    <string name="settings_skip_permissions">Skip Permission Prompts</string>
+    <string name="settings_skip_permissions_desc">Bypass all approval dialogs (use with caution)</string>
+    <string name="settings_current_url">Current URL: %1$s</string>
+    <string name="settings_changes_note">Changes apply on next connection attempt.</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+
+    <!-- Errors -->
+    <string name="error_prefix">Error: %1$s</string>
+    <string name="error_not_connected">Cannot send: not connected</string>
+    <string name="error_response_timeout">Response timed out. Tap to retry.</string>
+    <string name="error_send_failed">Failed to send message. Tap to retry.</string>
+
+    <!-- Accessibility -->
+    <string name="a11y_connection_indicator">Connection status: %1$s</string>
+    <string name="a11y_session_tab">Chat session: %1$s</string>
+    <string name="a11y_session_tab_active">Active chat session: %1$s</string>
+    <string name="a11y_message_user">Your message</string>
+    <string name="a11y_message_assistant">Claude\'s response</string>
+    <string name="a11y_message_tool">Tool execution: %1$s</string>
+    <string name="a11y_message_system">System message</string>
+    <string name="a11y_active_task">Running: %1$s - %2$s</string>
+    <string name="a11y_attachment">Attachment: %1$s</string>
+    <string name="a11y_code_block">Code block</string>
+    <string name="a11y_new_message_received">New message from Claude</string>
+</resources>

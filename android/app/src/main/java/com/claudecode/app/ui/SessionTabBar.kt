@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,10 +25,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claudecode.app.R
 import com.claudecode.app.model.MAX_SESSIONS
 import com.claudecode.app.model.Session
 import com.claudecode.app.ui.theme.TerminalColors
@@ -95,7 +99,11 @@ private fun SessionTab(
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onSelect),
+            .clickable(onClick = onSelect)
+            .semantics {
+                contentDescription = session.title
+                selected = isActive
+            },
         color = backgroundColor,
         shape = RoundedCornerShape(8.dp),
         border = if (isActive) {
@@ -144,7 +152,7 @@ private fun SessionTab(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Close tab",
+                    contentDescription = stringResource(R.string.session_close_tab),
                     modifier = Modifier.size(12.dp),
                     tint = if (isActive) {
                         TerminalColors.Primary
@@ -173,7 +181,7 @@ private fun NewTabButton(onClick: () -> Unit) {
         ) {
             Icon(
                 imageVector = Icons.Default.Add,
-                contentDescription = "New tab",
+                contentDescription = stringResource(R.string.session_new_tab),
                 modifier = Modifier.size(16.dp),
                 tint = TerminalColors.OnSurface.copy(alpha = 0.7f)
             )

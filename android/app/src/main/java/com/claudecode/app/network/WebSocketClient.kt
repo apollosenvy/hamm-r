@@ -1,6 +1,7 @@
 package com.claudecode.app.network
 
 import android.util.Log
+import com.claudecode.app.Settings
 import com.claudecode.app.model.AttachmentData
 import com.claudecode.app.model.ClientMessage
 import com.claudecode.app.model.ConnectionState
@@ -25,7 +26,8 @@ import okhttp3.WebSocketListener
 import java.util.concurrent.TimeUnit
 
 /**
- * WebSocket client for communicating with the Termux Claude bridge.
+ * WebSocket client for communicating with the Claude Code bridge server.
+ * Supports ws:// and wss://, optional auth token on connect.
  */
 class WebSocketClient(
     private var serverUrl: String = "ws://localhost:8765"
@@ -38,6 +40,7 @@ class WebSocketClient(
             connect()
         }
     }
+
     private val TAG = "WebSocketClient"
 
     private val client = OkHttpClient.Builder()
@@ -56,6 +59,7 @@ class WebSocketClient(
     private var webSocket: WebSocket? = null
     private var reconnectAttempts = 0
     private val maxReconnectAttempts = 5
+    private var isManualDisconnect = false
 
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = _connectionState
@@ -63,12 +67,16 @@ class WebSocketClient(
     private val _messages = MutableSharedFlow<ServerMessage>()
     val messages: SharedFlow<ServerMessage> = _messages
 
+    // Queue messages while disconnected
+    private val pendingMessages = mutableListOf<String>()
+
     fun connect() {
         if (_connectionState.value == ConnectionState.CONNECTING ||
             _connectionState.value == ConnectionState.CONNECTED) {
             return
         }
 
+        isManualDisconnect = false
         _connectionState.value = ConnectionState.CONNECTING
         Log.d(TAG, "Connecting to $serverUrl")
 
@@ -81,6 +89,22 @@ class WebSocketClient(
                 Log.d(TAG, "WebSocket connected")
                 _connectionState.value = ConnectionState.CONNECTED
                 reconnectAttempts = 0
+
+                // Send auth token if configured
+                val token = Settings.authToken
+                if (token.isNotBlank()) {
+                    val authMsg = """{"type":"auth","token":"$token"}"""
+                    webSocket.send(authMsg)
+                    Log.d(TAG, "Sent auth token")
+                }
+
+                // Flush pending messages
+                synchronized(pendingMessages) {
+                    pendingMessages.forEach { msg ->
+                        webSocket.send(msg)
+                    }
+                    pendingMessages.clear()
+                }
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -98,13 +122,17 @@ class WebSocketClient(
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 Log.d(TAG, "WebSocket closed: $code - $reason")
                 _connectionState.value = ConnectionState.DISCONNECTED
-                scheduleReconnect()
+                if (!isManualDisconnect) {
+                    scheduleReconnect()
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.e(TAG, "WebSocket error", t)
                 _connectionState.value = ConnectionState.ERROR
-                scheduleReconnect()
+                if (!isManualDisconnect) {
+                    scheduleReconnect()
+                }
             }
         })
     }
@@ -120,6 +148,7 @@ class WebSocketClient(
                 "approval_request" -> json.decodeFromString<ServerMessage.ApprovalRequest>(text)
                 "complete" -> json.decodeFromString<ServerMessage.Complete>(text)
                 "error" -> json.decodeFromString<ServerMessage.Error>(text)
+                "tool_status" -> json.decodeFromString<ServerMessage.ToolStatus>(text)
                 else -> {
                     Log.w(TAG, "Unknown message type: $type")
                     null
@@ -147,35 +176,40 @@ class WebSocketClient(
     }
 
     fun disconnect() {
-        reconnectAttempts = maxReconnectAttempts // Prevent auto-reconnect
+        isManualDisconnect = true
+        reconnectAttempts = maxReconnectAttempts
         webSocket?.close(1000, "User disconnect")
         webSocket = null
         _connectionState.value = ConnectionState.DISCONNECTED
     }
 
-    fun sendPrompt(text: String, sessionId: String? = null, attachments: List<AttachmentData>? = null, skipPermissions: Boolean = false) {
+    fun sendPrompt(text: String, tabSessionId: String, claudeSessionId: String? = null, attachments: List<AttachmentData>? = null, skipPermissions: Boolean = false) {
         val message = ClientMessage.Prompt(
             text = text,
-            sessionId = sessionId,
+            sessionId = tabSessionId,
+            claudeSessionId = claudeSessionId,
             attachments = attachments?.takeIf { it.isNotEmpty() },
             skipPermissions = skipPermissions
         )
         send(json.encodeToString(ClientMessage.Prompt.serializer(), message))
     }
 
-    fun sendApprovalResponse(requestId: String, approved: Boolean, alwaysApprove: Boolean = false) {
-        val message = ClientMessage.ApprovalResponse(requestId = requestId, approved = approved, alwaysApprove = alwaysApprove)
+    fun sendApprovalResponse(tabSessionId: String, requestId: String, approved: Boolean, alwaysApprove: Boolean = false) {
+        val message = ClientMessage.ApprovalResponse(sessionId = tabSessionId, requestId = requestId, approved = approved, alwaysApprove = alwaysApprove)
         send(json.encodeToString(ClientMessage.ApprovalResponse.serializer(), message))
     }
 
-    fun sendCancel() {
-        val message = ClientMessage.Cancel()
+    fun sendCancel(tabSessionId: String) {
+        val message = ClientMessage.Cancel(sessionId = tabSessionId)
         send(json.encodeToString(ClientMessage.Cancel.serializer(), message))
     }
 
     private fun send(text: String) {
         if (_connectionState.value != ConnectionState.CONNECTED) {
-            Log.w(TAG, "Cannot send: not connected")
+            Log.w(TAG, "Not connected, queuing message")
+            synchronized(pendingMessages) {
+                pendingMessages.add(text)
+            }
             return
         }
         Log.d(TAG, "Sending: $text")

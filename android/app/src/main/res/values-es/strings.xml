@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">Claude Code</string>
+
+    <!-- Connection States -->
+    <string name="connection_connected">Conectado</string>
+    <string name="connection_connecting">Conectando\u2026</string>
+    <string name="connection_disconnected">Desconectado</string>
+    <string name="connection_error">Error</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_title">Claude Code</string>
+    <string name="chat_reconnect">Reconectar</string>
+    <string name="chat_menu">Menú</string>
+    <string name="chat_settings">Configuración</string>
+    <string name="chat_clear">Borrar Chat</string>
+    <string name="chat_thinking">Claude está pensando\u2026</string>
+    <string name="chat_message_placeholder">Mensaje a Claude\u2026</string>
+    <string name="chat_send">Enviar</string>
+    <string name="chat_cancel">Cancelar</string>
+    <string name="chat_attach_file">Adjuntar archivo</string>
+    <string name="chat_remove_attachment">Eliminar adjunto</string>
+
+    <!-- Empty State -->
+    <string name="empty_not_connected">Sin Conexión</string>
+    <string name="empty_server_hint">Asegúrate de que el servidor esté corriendo:\npython server.py</string>
+    <string name="empty_cursor">&gt; _</string>
+    <string name="empty_ask_claude">Pregúntale algo a Claude</string>
+
+    <!-- Session Tabs -->
+    <string name="session_new_tab">Nueva pestaña</string>
+    <string name="session_close_tab">Cerrar pestaña</string>
+    <string name="session_new_chat">Chat Nuevo</string>
+
+    <!-- Approval Dialog -->
+    <string name="approval_title">Aprobación Requerida</string>
+    <string name="approval_approve">Aprobar</string>
+    <string name="approval_deny">Denegar</string>
+    <string name="approval_auto_deny">Auto-denegar en %1$ds</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Configuración</string>
+    <string name="settings_back">Atrás</string>
+    <string name="settings_server_connection">Conexión al Servidor</string>
+    <string name="settings_host_label">Host / Dirección IP</string>
+    <string name="settings_port_label">Puerto</string>
+    <string name="settings_permissions">Permisos</string>
+    <string name="settings_skip_permissions">Omitir Permisos</string>
+    <string name="settings_skip_permissions_desc">Omitir todos los diálogos de aprobación (usar con precaución)</string>
+    <string name="settings_current_url">URL actual: %1$s</string>
+    <string name="settings_changes_note">Los cambios se aplican en la próxima conexión.</string>
+
+    <!-- Errors -->
+    <string name="error_not_connected">No se puede enviar: sin conexión</string>
+    <string name="error_response_timeout">Tiempo de espera agotado. Toca para reintentar.</string>
+</resources>

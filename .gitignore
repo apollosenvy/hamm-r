@@ -1,0 +1,40 @@
+# Android build
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# iOS
+ios/ClaudeCode/.build/
+ios/ClaudeCode/.swiftpm/
+*.xcuserdata
+DerivedData/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# TLS certs
+termux/certs/
+*.pem
+*.key
+*.crt
+
+# Environment
+.env

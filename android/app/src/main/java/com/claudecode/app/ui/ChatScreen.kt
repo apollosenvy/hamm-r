@@ -4,6 +4,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,12 +56,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.claudecode.app.R
 import com.claudecode.app.model.ActiveTask
 import com.claudecode.app.model.ConnectionState
 import com.claudecode.app.ui.theme.TerminalColors
@@ -91,7 +104,7 @@ fun ChatScreen(
             val contentResolver = context.contentResolver
             val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
             val cursor = contentResolver.query(uri, null, null, null, null)
-            val filename = cursor?.use {
+            cursor?.use {
                 if (it.moveToFirst()) {
                     val nameIndex = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                     val sizeIndex = it.getColumnIndex(android.provider.OpenableColumns.SIZE)
@@ -143,8 +156,8 @@ fun ChatScreen(
     if (showAttachmentChooser) {
         AlertDialog(
             onDismissRequest = { showAttachmentChooser = false },
-            title = { Text("Attach") },
-            text = { Text("What would you like to attach?") },
+            title = { Text(stringResource(R.string.attach_title)) },
+            text = { Text(stringResource(R.string.attach_prompt)) },
             confirmButton = {
                 TextButton(onClick = {
                     showAttachmentChooser = false
@@ -152,7 +165,7 @@ fun ChatScreen(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                     )
                 }) {
-                    Text("Photos")
+                    Text(stringResource(R.string.attach_photos))
                 }
             },
             dismissButton = {
@@ -160,7 +173,7 @@ fun ChatScreen(
                     showAttachmentChooser = false
                     filePicker.launch(arrayOf("*/*"))
                 }) {
-                    Text("Files")
+                    Text(stringResource(R.string.attach_files))
                 }
             }
         )
@@ -173,7 +186,7 @@ fun ChatScreen(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Claude Code",
+                                text = stringResource(R.string.chat_title),
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
                             )
@@ -186,12 +199,14 @@ fun ChatScreen(
                         titleContentColor = TerminalColors.Primary
                     ),
                     actions = {
-                        if (connectionState == ConnectionState.DISCONNECTED ||
-                            connectionState == ConnectionState.ERROR) {
+                        AnimatedVisibility(
+                            visible = connectionState == ConnectionState.DISCONNECTED ||
+                                    connectionState == ConnectionState.ERROR
+                        ) {
                             IconButton(onClick = { viewModel.connect() }) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Reconnect",
+                                    contentDescription = stringResource(R.string.chat_reconnect),
                                     tint = TerminalColors.Secondary
                                 )
                             }
@@ -200,7 +215,7 @@ fun ChatScreen(
                         IconButton(onClick = { showMenu = true }) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Menu",
+                                contentDescription = stringResource(R.string.chat_menu),
                                 tint = TerminalColors.OnSurface
                             )
                         }
@@ -210,7 +225,7 @@ fun ChatScreen(
                             onDismissRequest = { showMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Settings") },
+                                text = { Text(stringResource(R.string.chat_settings)) },
                                 onClick = {
                                     showMenu = false
                                     onOpenSettings()
@@ -223,7 +238,7 @@ fun ChatScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Clear Chat") },
+                                text = { Text(stringResource(R.string.chat_clear)) },
                                 onClick = {
                                     viewModel.clearSession(activeSessionId)
                                     showMenu = false
@@ -263,52 +278,63 @@ fun ChatScreen(
         },
         containerColor = TerminalColors.Background
     ) { paddingValues ->
-        if (messages.isEmpty()) {
-            EmptyState(
-                connectionState = connectionState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            )
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                items(messages, key = { it.id }) { message ->
-                    MessageBubble(message = message)
-                }
-
-                // Active tasks indicator at bottom
-                if (activeTasks.isNotEmpty()) {
-                    item {
-                        ActiveTasksIndicator(tasks = activeTasks)
+        AnimatedContent(
+            targetState = messages.isEmpty(),
+            transitionSpec = {
+                fadeIn() togetherWith fadeOut()
+            },
+            label = "chat_content"
+        ) { isEmpty ->
+            if (isEmpty) {
+                EmptyState(
+                    connectionState = connectionState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    items(messages, key = { it.id }) { message ->
+                        MessageBubble(message = message)
                     }
-                } else if (isLoading) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
+
+                    // Active tasks indicator at bottom
+                    if (activeTasks.isNotEmpty()) {
+                        item {
+                            ActiveTasksIndicator(tasks = activeTasks)
+                        }
+                    } else if (isLoading) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                                    .semantics {
+                                        liveRegion = LiveRegionMode.Polite
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = TerminalColors.Primary,
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Claude is thinking...",
-                                    color = TerminalColors.OnSurface.copy(alpha = 0.6f),
-                                    fontSize = 12.sp
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = TerminalColors.Primary,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.chat_thinking),
+                                        color = TerminalColors.OnSurface.copy(alpha = 0.6f),
+                                        fontSize = 12.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -327,15 +353,20 @@ private fun ConnectionIndicator(state: ConnectionState) {
         ConnectionState.ERROR -> TerminalColors.Error
     }
 
-    val text = when (state) {
-        ConnectionState.CONNECTED -> "Connected"
-        ConnectionState.CONNECTING -> "Connecting..."
-        ConnectionState.DISCONNECTED -> "Disconnected"
-        ConnectionState.ERROR -> "Error"
+    val textResId = when (state) {
+        ConnectionState.CONNECTED -> R.string.connection_connected
+        ConnectionState.CONNECTING -> R.string.connection_connecting
+        ConnectionState.DISCONNECTED -> R.string.connection_disconnected
+        ConnectionState.ERROR -> R.string.connection_error
     }
+    val text = stringResource(textResId)
 
     Row(
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics {
+            contentDescription = text
+            liveRegion = LiveRegionMode.Polite
+        }
     ) {
         Box(
             modifier = Modifier
@@ -366,20 +397,20 @@ private fun EmptyState(
             connectionState == ConnectionState.ERROR) {
             Icon(
                 imageVector = Icons.Default.CloudOff,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.empty_not_connected),
                 modifier = Modifier.size(64.dp),
                 tint = TerminalColors.OnSurface.copy(alpha = 0.3f)
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Not Connected",
+                text = stringResource(R.string.empty_not_connected),
                 color = TerminalColors.OnSurface.copy(alpha = 0.6f),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Make sure the Termux server is running:\npython server.py",
+                text = stringResource(R.string.empty_server_hint),
                 color = TerminalColors.OnSurface.copy(alpha = 0.4f),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
@@ -387,7 +418,7 @@ private fun EmptyState(
             )
         } else {
             Text(
-                text = "> _",
+                text = stringResource(R.string.empty_cursor),
                 color = TerminalColors.Primary,
                 fontSize = 48.sp,
                 fontFamily = FontFamily.Monospace,
@@ -395,7 +426,7 @@ private fun EmptyState(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Ask Claude anything",
+                text = stringResource(R.string.empty_ask_claude),
                 color = TerminalColors.OnSurface.copy(alpha = 0.6f),
                 fontSize = 16.sp
             )
@@ -419,7 +450,10 @@ private fun ActiveTasksIndicator(tasks: List<ActiveTask>) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 4.dp)
+                    .semantics {
+                        contentDescription = "${task.tool}: ${task.description}"
+                    },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CircularProgressIndicator(

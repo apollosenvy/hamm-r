@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,13 +29,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claudecode.app.R
 import com.claudecode.app.Settings
 import com.claudecode.app.ui.theme.TerminalColors
 
@@ -45,13 +51,15 @@ fun SettingsScreen(
     var host by remember { mutableStateOf(Settings.serverHost) }
     var port by remember { mutableStateOf(Settings.serverPort.toString()) }
     var skipPermissions by remember { mutableStateOf(Settings.skipPermissionsEnabled) }
+    var useWss by remember { mutableStateOf(Settings.useWssEnabled) }
+    var authToken by remember { mutableStateOf(Settings.authToken) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Settings",
+                        text = stringResource(R.string.settings_title),
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
@@ -60,7 +68,7 @@ fun SettingsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.settings_back),
                             tint = TerminalColors.OnSurface
                         )
                     }
@@ -78,9 +86,11 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(16.dp)
+                .verticalScroll(rememberScrollState())
         ) {
+            // Server Connection Section
             Text(
-                text = "Server Connection",
+                text = stringResource(R.string.settings_server_connection),
                 color = TerminalColors.Secondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -95,20 +105,10 @@ fun SettingsScreen(
                     host = it
                     Settings.serverHost = it
                 },
-                label = { Text("Host / IP Address") },
-                placeholder = { Text("e.g., 192.168.1.100 or localhost") },
+                label = { Text(stringResource(R.string.settings_host_label)) },
+                placeholder = { Text(stringResource(R.string.settings_host_hint)) },
                 modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TerminalColors.OnSurface,
-                    unfocusedTextColor = TerminalColors.OnSurface,
-                    focusedContainerColor = TerminalColors.SurfaceVariant,
-                    unfocusedContainerColor = TerminalColors.SurfaceVariant,
-                    cursorColor = TerminalColors.Primary,
-                    focusedBorderColor = TerminalColors.Primary,
-                    unfocusedBorderColor = TerminalColors.SurfaceVariant,
-                    focusedLabelColor = TerminalColors.Primary,
-                    unfocusedLabelColor = TerminalColors.OnSurface.copy(alpha = 0.6f)
-                ),
+                colors = settingsTextFieldColors(),
                 singleLine = true
             )
 
@@ -120,28 +120,67 @@ fun SettingsScreen(
                     port = it
                     it.toIntOrNull()?.let { p -> Settings.serverPort = p }
                 },
-                label = { Text("Port") },
-                placeholder = { Text("8765") },
+                label = { Text(stringResource(R.string.settings_port_label)) },
+                placeholder = { Text(stringResource(R.string.settings_port_hint)) },
                 modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TerminalColors.OnSurface,
-                    unfocusedTextColor = TerminalColors.OnSurface,
-                    focusedContainerColor = TerminalColors.SurfaceVariant,
-                    unfocusedContainerColor = TerminalColors.SurfaceVariant,
-                    cursorColor = TerminalColors.Primary,
-                    focusedBorderColor = TerminalColors.Primary,
-                    unfocusedBorderColor = TerminalColors.SurfaceVariant,
-                    focusedLabelColor = TerminalColors.Primary,
-                    unfocusedLabelColor = TerminalColors.OnSurface.copy(alpha = 0.6f)
-                ),
+                colors = settingsTextFieldColors(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true
             )
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // WSS Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_use_wss),
+                        color = TerminalColors.OnSurface,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_use_wss_desc),
+                        color = TerminalColors.OnSurface.copy(alpha = 0.5f),
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(
+                    checked = useWss,
+                    onCheckedChange = {
+                        useWss = it
+                        Settings.useWssEnabled = it
+                    },
+                    colors = settingsSwitchColors()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Auth Token
+            OutlinedTextField(
+                value = authToken,
+                onValueChange = {
+                    authToken = it
+                    Settings.authToken = it
+                },
+                label = { Text(stringResource(R.string.settings_auth_token_label)) },
+                placeholder = { Text(stringResource(R.string.settings_auth_token_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = settingsTextFieldColors(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+
             Spacer(modifier = Modifier.height(24.dp))
 
+            // Permissions Section
             Text(
-                text = "Permissions",
+                text = stringResource(R.string.settings_permissions),
                 color = TerminalColors.Secondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -153,17 +192,17 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Skip Permission Prompts",
+                        text = stringResource(R.string.settings_skip_permissions),
                         color = TerminalColors.OnSurface,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = "Bypass all approval dialogs (use with caution)",
+                        text = stringResource(R.string.settings_skip_permissions_desc),
                         color = TerminalColors.OnSurface.copy(alpha = 0.5f),
                         fontSize = 11.sp
                     )
@@ -174,19 +213,14 @@ fun SettingsScreen(
                         skipPermissions = it
                         Settings.skipPermissionsEnabled = it
                     },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = TerminalColors.Primary,
-                        checkedTrackColor = TerminalColors.Primary.copy(alpha = 0.5f),
-                        uncheckedThumbColor = TerminalColors.OnSurface.copy(alpha = 0.6f),
-                        uncheckedTrackColor = TerminalColors.SurfaceVariant
-                    )
+                    colors = settingsSwitchColors()
                 )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Current URL: ${Settings.getWebSocketUrl()}",
+                text = stringResource(R.string.settings_current_url, Settings.getWebSocketUrl()),
                 color = TerminalColors.Primary,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace
@@ -195,10 +229,31 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Changes apply on next connection attempt.",
+                text = stringResource(R.string.settings_changes_note),
                 color = TerminalColors.OnSurface.copy(alpha = 0.5f),
                 fontSize = 12.sp
             )
         }
     }
 }
+
+@Composable
+private fun settingsTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = TerminalColors.OnSurface,
+    unfocusedTextColor = TerminalColors.OnSurface,
+    focusedContainerColor = TerminalColors.SurfaceVariant,
+    unfocusedContainerColor = TerminalColors.SurfaceVariant,
+    cursorColor = TerminalColors.Primary,
+    focusedBorderColor = TerminalColors.Primary,
+    unfocusedBorderColor = TerminalColors.SurfaceVariant,
+    focusedLabelColor = TerminalColors.Primary,
+    unfocusedLabelColor = TerminalColors.OnSurface.copy(alpha = 0.6f)
+)
+
+@Composable
+private fun settingsSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = TerminalColors.Primary,
+    checkedTrackColor = TerminalColors.Primary.copy(alpha = 0.5f),
+    uncheckedThumbColor = TerminalColors.OnSurface.copy(alpha = 0.6f),
+    uncheckedTrackColor = TerminalColors.SurfaceVariant
+)

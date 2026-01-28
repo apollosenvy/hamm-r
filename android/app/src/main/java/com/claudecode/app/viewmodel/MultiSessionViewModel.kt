@@ -6,6 +6,8 @@ import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.claudecode.app.Settings
+import com.claudecode.app.data.AppDatabase
+import com.claudecode.app.data.SessionRepository
 import com.claudecode.app.model.ActiveTask
 import com.claudecode.app.model.ApprovalRequest
 import com.claudecode.app.model.Attachment
@@ -26,11 +28,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * ViewModel for managing multiple chat sessions (tabs).
+ * ViewModel for managing multiple chat sessions (tabs) with Room persistence.
  */
 class MultiSessionViewModel(application: Application) : AndroidViewModel(application) {
 
     private val wsClient = WebSocketClient(Settings.getWebSocketUrl())
+
+    private val db = AppDatabase.getInstance(application)
+    private val repository = SessionRepository(db.sessionDao(), db.messageDao())
 
     // All sessions
     private val _sessions = MutableStateFlow<List<Session>>(listOf(Session()))
@@ -44,14 +49,52 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
-    // Track which session is currently receiving responses
-    private var respondingSessionId: String? = null
+    // Helper to extract the tab session ID from a server message
+    private fun ServerMessage.tabSessionId(): String? = when (this) {
+        is ServerMessage.Message -> sessionId
+        is ServerMessage.Delta -> sessionId
+        is ServerMessage.ApprovalRequest -> sessionId
+        is ServerMessage.Complete -> sessionId
+        is ServerMessage.Error -> sessionId
+        is ServerMessage.ToolStatus -> sessionId
+    }
 
     init {
+        loadPersistedSessions()
         observeConnection()
         observeMessages()
         observeServerUrl()
         connect()
+    }
+
+    // ==================== Persistence ====================
+
+    private fun loadPersistedSessions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = repository.loadAllSessions()
+            if (saved.isNotEmpty()) {
+                _sessions.value = saved
+                _activeSessionId.value = saved.first().id
+            }
+        }
+    }
+
+    private fun persistSession(session: Session) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSession(session)
+        }
+    }
+
+    private fun persistMessage(sessionId: String, message: ChatMessage) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveMessage(sessionId, message)
+        }
+    }
+
+    private fun persistMessageUpdate(messageId: String, content: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateMessageContent(messageId, content)
+        }
     }
 
     // ==================== Session Management ====================
@@ -66,6 +109,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         val newSession = Session()
         _sessions.update { it + newSession }
         _activeSessionId.value = newSession.id
+        persistSession(newSession)
         return true
     }
 
@@ -91,6 +135,10 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
             val newIndex = (index - 1).coerceAtLeast(0)
             _activeSessionId.value = _sessions.value[newIndex].id
         }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteSession(sessionId)
+        }
     }
 
     fun clearSession(sessionId: String) {
@@ -105,6 +153,9 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
                 pendingAttachments = emptyList(),
                 pendingApproval = null
             )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.clearSession(sessionId)
         }
     }
 
@@ -151,8 +202,8 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun handleServerMessage(message: ServerMessage) {
-        // Route message to the session that's currently expecting a response
-        val targetSessionId = respondingSessionId ?: _activeSessionId.value
+        // Route message by the server-provided session_id tag
+        val targetSessionId = message.tabSessionId() ?: _activeSessionId.value
 
         when (message) {
             is ServerMessage.Message -> {
@@ -185,6 +236,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
                             role = MessageRole.ASSISTANT,
                             content = message.content
                         )
+                        persistMessage(targetSessionId, newMessage)
                         session.copy(
                             messages = session.messages + newMessage,
                             streamingContent = newContent,
@@ -192,6 +244,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
                         )
                     } else {
                         // Update existing streaming message
+                        persistMessageUpdate(session.streamingMessageId!!, newContent)
                         session.copy(
                             messages = session.messages.map { msg ->
                                 if (msg.id == session.streamingMessageId) {
@@ -220,29 +273,36 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
             is ServerMessage.Complete -> {
                 finalizeStreamingMessage(targetSessionId)
                 updateSession(targetSessionId) { session ->
-                    session.copy(
+                    val updatedSession = session.copy(
                         isLoading = false,
-                        activeTasks = emptyList(),  // Clear all tasks on complete
-                        claudeSessionId = message.sessionId ?: session.claudeSessionId,
+                        activeTasks = emptyList(),
+                        claudeSessionId = message.claudeSessionId ?: session.claudeSessionId,
                         title = session.generateTitle()
                     )
+                    viewModelScope.launch(Dispatchers.IO) {
+                        repository.updateTitle(targetSessionId, updatedSession.title)
+                        message.claudeSessionId?.let {
+                            repository.updateClaudeSessionId(targetSessionId, it)
+                        }
+                    }
+                    updatedSession
                 }
-                respondingSessionId = null
             }
 
             is ServerMessage.Error -> {
                 finalizeStreamingMessage(targetSessionId)
+                val errorMessage = ChatMessage(
+                    role = MessageRole.SYSTEM,
+                    content = "Error: ${message.message}"
+                )
                 updateSession(targetSessionId) { session ->
                     session.copy(
                         isLoading = false,
-                        activeTasks = emptyList(),  // Clear tasks on error
-                        messages = session.messages + ChatMessage(
-                            role = MessageRole.SYSTEM,
-                            content = "Error: ${message.message}"
-                        )
+                        activeTasks = emptyList(),
+                        messages = session.messages + errorMessage
                     )
                 }
-                respondingSessionId = null
+                persistMessage(targetSessionId, errorMessage)
             }
 
             is ServerMessage.ToolStatus -> {
@@ -281,6 +341,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         updateSession(sessionId) { session ->
             session.copy(messages = session.messages + message)
         }
+        persistMessage(sessionId, message)
     }
 
     // ==================== User Actions ====================
@@ -307,15 +368,13 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
                 pendingAttachments = emptyList()
             )
         }
+        persistMessage(sessionId, userMessage)
 
-        // Mark this session as the one expecting responses
-        respondingSessionId = sessionId
-
-        // Send to server
+        // Send to server with tab session ID for routing
         viewModelScope.launch {
             val attachmentData = convertAttachments(attachments)
             val claudeSessionId = _sessions.value.find { it.id == sessionId }?.claudeSessionId
-            wsClient.sendPrompt(text, claudeSessionId, attachmentData, Settings.skipPermissionsEnabled)
+            wsClient.sendPrompt(text, sessionId, claudeSessionId, attachmentData, Settings.skipPermissionsEnabled)
         }
     }
 
@@ -357,21 +416,21 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         val session = _sessions.value.find { it.id == sessionId } ?: return
 
         session.pendingApproval?.let { request ->
-            wsClient.sendApprovalResponse(request.requestId, approved)
+            wsClient.sendApprovalResponse(sessionId, request.requestId, approved)
             updateSession(sessionId) { s -> s.copy(pendingApproval = null) }
         }
     }
 
     fun cancelRequest() {
-        wsClient.sendCancel()
-        updateSession(_activeSessionId.value) { session ->
+        val sessionId = _activeSessionId.value
+        wsClient.sendCancel(sessionId)
+        updateSession(sessionId) { session ->
             session.copy(
                 isLoading = false,
                 streamingContent = null,
                 streamingMessageId = null
             )
         }
-        respondingSessionId = null
     }
 
     override fun onCleared() {

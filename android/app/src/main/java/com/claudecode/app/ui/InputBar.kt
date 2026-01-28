@@ -43,11 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claudecode.app.R
 import com.claudecode.app.model.Attachment
 import com.claudecode.app.ui.theme.TerminalColors
 
@@ -105,7 +109,7 @@ fun InputBar(
                 ) {
                     Icon(
                         imageVector = Icons.Default.AttachFile,
-                        contentDescription = "Attach file",
+                        contentDescription = stringResource(R.string.chat_attach_file),
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -120,7 +124,7 @@ fun InputBar(
                         .heightIn(min = 48.dp, max = 120.dp),
                     placeholder = {
                         Text(
-                            text = "Message Claude...",
+                            text = stringResource(R.string.chat_message_placeholder),
                             color = TerminalColors.OnSurface.copy(alpha = 0.5f)
                         )
                     },
@@ -156,7 +160,6 @@ fun InputBar(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 if (isLoading) {
-                    // Show cancel button when loading
                     IconButton(
                         onClick = onCancel,
                         modifier = Modifier
@@ -168,12 +171,11 @@ fun InputBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Stop,
-                            contentDescription = "Cancel",
+                            contentDescription = stringResource(R.string.chat_cancel),
                             modifier = Modifier.size(24.dp)
                         )
                     }
                 } else {
-                    // Show send button when idle
                     val canSend = text.isNotBlank() || pendingAttachments.isNotEmpty()
                     IconButton(
                         onClick = {
@@ -195,7 +197,7 @@ fun InputBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Send,
-                            contentDescription = "Send",
+                            contentDescription = stringResource(R.string.chat_send),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -213,7 +215,11 @@ private fun AttachmentChip(
     val isImage = attachment.mimeType.startsWith("image/")
 
     Surface(
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)),
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .semantics {
+                contentDescription = attachment.filename
+            },
         color = TerminalColors.SurfaceVariant
     ) {
         Row(
@@ -246,7 +252,7 @@ private fun AttachmentChip(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Remove",
+                    contentDescription = stringResource(R.string.chat_remove_attachment),
                     modifier = Modifier.size(12.dp),
                     tint = TerminalColors.OnSurface.copy(alpha = 0.7f)
                 )

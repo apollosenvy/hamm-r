@@ -17,15 +17,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +32,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claudecode.app.R
 import com.claudecode.app.model.Attachment
 import com.claudecode.app.model.ChatMessage
 import com.claudecode.app.model.MessageRole
@@ -61,10 +64,20 @@ fun MessageBubble(
 
     val alignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
 
+    val a11yDescription = when {
+        isUser -> stringResource(R.string.a11y_message_user)
+        isTool -> stringResource(R.string.a11y_message_tool, message.tool ?: "")
+        isSystem -> stringResource(R.string.a11y_message_system)
+        else -> stringResource(R.string.a11y_message_assistant)
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .semantics {
+                contentDescription = "$a11yDescription: ${message.content.take(200)}"
+            },
         contentAlignment = alignment
     ) {
         Surface(
@@ -132,7 +145,11 @@ private fun AttachmentBadge(attachment: Attachment) {
         color = TerminalColors.SurfaceVariant.copy(alpha = 0.5f)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .semantics {
+                    contentDescription = attachment.filename
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -178,7 +195,6 @@ private fun ToolHeader(tool: String) {
 @Composable
 private fun MessageContent(content: String, isCode: Boolean) {
     if (isCode) {
-        // Simple code block detection and rendering
         val parts = parseCodeBlocks(content)
         Column {
             parts.forEach { part ->
@@ -211,7 +227,11 @@ private fun CodeBlock(code: String) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(TerminalColors.CodeBackground)
+            .horizontalScroll(rememberScrollState())
             .padding(12.dp)
+            .semantics {
+                contentDescription = "Code block"
+            }
     ) {
         Text(
             text = code.trim(),
@@ -274,7 +294,6 @@ private fun parseCodeBlocks(content: String): List<TextPart> {
     var lastEnd = 0
 
     regex.findAll(content).forEach { match ->
-        // Add text before the code block
         if (match.range.first > lastEnd) {
             val text = content.substring(lastEnd, match.range.first)
             if (text.isNotBlank()) {
@@ -282,14 +301,12 @@ private fun parseCodeBlocks(content: String): List<TextPart> {
             }
         }
 
-        // Add the code block
         val code = match.groupValues[1].ifEmpty { match.groupValues[2] }
         parts.add(TextPart(code, true))
 
         lastEnd = match.range.last + 1
     }
 
-    // Add remaining text
     if (lastEnd < content.length) {
         val text = content.substring(lastEnd)
         if (text.isNotBlank()) {

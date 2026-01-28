@@ -1,0 +1,28 @@
+[Unit]
+Description=Claude Code Mobile Bridge Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=claude
+Group=claude
+WorkingDirectory=/opt/claude-code-server
+ExecStart=/usr/bin/python3 /opt/claude-code-server/server.py --host 0.0.0.0 --port 8765
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Security hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ReadWritePaths=/opt/claude-code-server/tmp
+
+# Environment
+Environment=AUTH_TOKEN=
+EnvironmentFile=-/etc/claude-code-server/env
+
+[Install]
+WantedBy=multi-user.target

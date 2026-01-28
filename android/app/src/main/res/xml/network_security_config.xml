@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Default: require HTTPS for all connections -->
+    <base-config cleartextTrafficPermitted="false" />
+
+    <!-- Allow cleartext (ws://) only for local/Tailscale hosts -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="true">127.0.0.1</domain>
+        <domain includeSubdomains="true">10.0.0.0</domain>
+        <domain includeSubdomains="true">192.168.0.0</domain>
+        <domain includeSubdomains="true">172.16.0.0</domain>
+        <!-- Tailscale domains -->
+        <domain includeSubdomains="true">ts.net</domain>
+        <domain includeSubdomains="true">tailscale.net</domain>
+    </domain-config>
+</network-security-config>

@@ -65,7 +65,9 @@ sealed class ClientMessage {
         val type: String = "prompt",
         val text: String,
         @SerialName("session_id")
-        val sessionId: String? = null,
+        val sessionId: String,  // Tab session ID for routing
+        @SerialName("claude_session_id")
+        val claudeSessionId: String? = null,  // CLI --resume ID
         val attachments: List<AttachmentData>? = null,
         @SerialName("skip_permissions")
         val skipPermissions: Boolean = false
@@ -75,6 +77,8 @@ sealed class ClientMessage {
     @SerialName("approval_response")
     data class ApprovalResponse(
         val type: String = "approval_response",
+        @SerialName("session_id")
+        val sessionId: String,  // Tab session ID for routing
         @SerialName("request_id")
         val requestId: String,
         val approved: Boolean,
@@ -85,7 +89,9 @@ sealed class ClientMessage {
     @Serializable
     @SerialName("cancel")
     data class Cancel(
-        val type: String = "cancel"
+        val type: String = "cancel",
+        @SerialName("session_id")
+        val sessionId: String  // Tab session ID for routing
     ) : ClientMessage()
 }
 
@@ -98,6 +104,8 @@ sealed class ServerMessage {
     @SerialName("message")
     data class Message(
         val type: String = "message",
+        @SerialName("session_id")
+        val sessionId: String? = null,  // Tab session ID for routing
         val role: String,
         val content: String? = null,
         val tool: String? = null,
@@ -108,6 +116,8 @@ sealed class ServerMessage {
     @SerialName("delta")
     data class Delta(
         val type: String = "delta",
+        @SerialName("session_id")
+        val sessionId: String? = null,
         val content: String
     ) : ServerMessage()
 
@@ -115,6 +125,8 @@ sealed class ServerMessage {
     @SerialName("approval_request")
     data class ApprovalRequest(
         val type: String = "approval_request",
+        @SerialName("session_id")
+        val sessionId: String? = null,
         @SerialName("request_id")
         val requestId: String,
         val tool: String,
@@ -127,13 +139,17 @@ sealed class ServerMessage {
     data class Complete(
         val type: String = "complete",
         @SerialName("session_id")
-        val sessionId: String?
+        val sessionId: String? = null,  // Tab session ID for routing
+        @SerialName("claude_session_id")
+        val claudeSessionId: String? = null  // CLI resume ID
     ) : ServerMessage()
 
     @Serializable
     @SerialName("error")
     data class Error(
         val type: String = "error",
+        @SerialName("session_id")
+        val sessionId: String? = null,
         val message: String
     ) : ServerMessage()
 
@@ -141,6 +157,8 @@ sealed class ServerMessage {
     @SerialName("tool_status")
     data class ToolStatus(
         val type: String = "tool_status",
+        @SerialName("session_id")
+        val sessionId: String? = null,
         val status: String,  // "running" or "complete"
         @SerialName("tool_id")
         val toolId: String,
