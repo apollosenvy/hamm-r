@@ -1,6 +1,7 @@
 package com.claudecode.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,8 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -54,10 +57,11 @@ private const val APPROVAL_TIMEOUT_SECONDS = 55
 @Composable
 fun ApprovalDialog(
     request: ApprovalRequest,
-    onApprove: () -> Unit,
+    onApprove: (Boolean) -> Unit,
     onDeny: () -> Unit
 ) {
     var remainingSeconds by remember { mutableIntStateOf(APPROVAL_TIMEOUT_SECONDS) }
+    var alwaysApprove by remember { mutableStateOf(false) }
 
     // Countdown timer
     LaunchedEffect(request.requestId) {
@@ -157,8 +161,35 @@ fun ApprovalDialog(
                     }
                 }
 
-                // Timeout indicator
+                // Always allow checkbox
                 Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { alwaysApprove = !alwaysApprove }
+                        .padding(vertical = 4.dp)
+                ) {
+                    Checkbox(
+                        checked = alwaysApprove,
+                        onCheckedChange = { alwaysApprove = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = TerminalColors.Primary,
+                            uncheckedColor = TerminalColors.OnSurface.copy(alpha = 0.6f),
+                            checkmarkColor = TerminalColors.Surface
+                        )
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.approval_always_allow),
+                        color = TerminalColors.OnSurface,
+                        fontSize = 14.sp
+                    )
+                }
+
+                // Timeout indicator
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.approval_auto_deny, remainingSeconds),
                     color = if (remainingSeconds <= 10) TerminalColors.Error else TerminalColors.OnSurface.copy(alpha = 0.6f),
@@ -168,7 +199,7 @@ fun ApprovalDialog(
         },
         confirmButton = {
             Button(
-                onClick = onApprove,
+                onClick = { onApprove(alwaysApprove) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = TerminalColors.Primary
                 )

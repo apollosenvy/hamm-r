@@ -6,10 +6,11 @@ private let approvalTimeoutSeconds = 55
 /// Modal dialog for tool approval requests with countdown timer.
 struct ApprovalDialog: View {
     let request: ApprovalRequest
-    let onApprove: () -> Void
+    let onApprove: (Bool) -> Void
     let onDeny: () -> Void
 
     @State private var remainingSeconds = approvalTimeoutSeconds
+    @State private var alwaysApprove = false
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -79,6 +80,15 @@ struct ApprovalDialog: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
+            // Always allow toggle
+            Toggle(isOn: $alwaysApprove) {
+                Text("Always allow this tool for this session")
+                    .font(.system(size: 14))
+                    .foregroundColor(TerminalColors.onSurface)
+            }
+            .toggleStyle(SwitchToggleStyle(tint: TerminalColors.primary))
+            .padding(.vertical, 4)
+
             // Timeout indicator
             Text("Auto-deny in \(remainingSeconds)s")
                 .font(.system(size: 12))
@@ -113,7 +123,7 @@ struct ApprovalDialog: View {
 
                 Button {
                     HapticManager.heavy()
-                    onApprove()
+                    onApprove(alwaysApprove)
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")

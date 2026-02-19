@@ -147,7 +147,7 @@ fun ChatScreen(
     pendingApproval?.let { request ->
         ApprovalDialog(
             request = request,
-            onApprove = { viewModel.approveRequest(true) },
+            onApprove = { always -> viewModel.approveRequest(true, always) },
             onDeny = { viewModel.approveRequest(false) }
         )
     }

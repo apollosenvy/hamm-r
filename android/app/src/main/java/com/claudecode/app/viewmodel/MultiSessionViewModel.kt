@@ -411,12 +411,12 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun approveRequest(approved: Boolean) {
+    fun approveRequest(approved: Boolean, alwaysApprove: Boolean = false) {
         val sessionId = _activeSessionId.value
         val session = _sessions.value.find { it.id == sessionId } ?: return
 
         session.pendingApproval?.let { request ->
-            wsClient.sendApprovalResponse(sessionId, request.requestId, approved)
+            wsClient.sendApprovalResponse(sessionId, request.requestId, approved, alwaysApprove)
             updateSession(sessionId) { s -> s.copy(pendingApproval = null) }
         }
     }

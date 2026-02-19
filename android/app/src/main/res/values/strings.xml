@@ -46,6 +46,7 @@
     <string name="approval_title">Tool Approval Required</string>
     <string name="approval_approve">Approve</string>
     <string name="approval_deny">Deny</string>
+    <string name="approval_always_allow">Always allow this tool for this session</string>
     <string name="approval_auto_deny">Auto-deny in %1$ds</string>
     <string name="approval_auto_deny_urgent">Auto-deny in %1$ds</string>
 

@@ -75,7 +75,9 @@ struct ChatView: View {
         )) { request in
             ApprovalDialog(
                 request: request,
-                onApprove: { viewModel.approveRequest(true) },
+                onApprove: { always in
+                    viewModel.approveRequest(true, alwaysApprove: always)
+                },
                 onDeny: { viewModel.approveRequest(false) }
             )
             .presentationDetents([.medium, .large])

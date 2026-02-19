@@ -353,7 +353,7 @@ The server enforces 30 prompts per minute per session. If you hit this limit, wa
 
 ### Subprocess Timeout
 
-If Claude CLI produces no output for 10 minutes, the server kills the subprocess. This can happen with very long-running tool operations. Check server logs for the timeout message.
+If Claude CLI produces no output for 30 minutes, the server kills the subprocess. This can happen with very long-running tool operations. Check server logs for the timeout message.
 
 ### WebSocket Disconnects
 

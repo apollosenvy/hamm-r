@@ -37,6 +37,7 @@
     <string name="approval_title">Aprobación Requerida</string>
     <string name="approval_approve">Aprobar</string>
     <string name="approval_deny">Denegar</string>
+    <string name="approval_always_allow">Permitir siempre esta herramienta en esta sesión</string>
     <string name="approval_auto_deny">Auto-denegar en %1$ds</string>
 
     <!-- Settings Screen -->

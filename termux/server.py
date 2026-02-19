@@ -49,7 +49,8 @@ APPROVAL_TIMEOUT = 55  # Slightly under Claude's 60s limit
 MAX_MESSAGE_SIZE = 50 * 1024 * 1024  # 50MB
 RATE_LIMIT_MAX = 30  # prompts per window
 RATE_LIMIT_WINDOW = 60  # seconds
-SUBPROCESS_INACTIVITY_TIMEOUT = 600  # 10 minutes
+SUBPROCESS_INACTIVITY_TIMEOUT = 1800  # 30 minutes
+CLAUDE_EXECUTABLE = "claude"
 
 # Valid inbound message types and their required fields
 VALID_MESSAGE_TYPES = {
@@ -258,7 +259,7 @@ class ClaudeBridge:
 
         # Build command with appropriate permission mode
         cmd = [
-            "claude",
+            CLAUDE_EXECUTABLE,
             "--output-format", "stream-json",
             "--input-format", "stream-json",
             "--verbose",
@@ -993,9 +994,22 @@ async def main():
     logger.info(f"Starting Claude Bridge server on {scheme}://{host}:{port}")
 
     # Check for Claude CLI
+    global CLAUDE_EXECUTABLE
+    if shutil.which("claude") is None:
+        local_bin = os.path.expanduser("~/.local/bin/claude")
+        if os.path.exists(local_bin):
+            CLAUDE_EXECUTABLE = local_bin
+            # Ensure local bin is in PATH for child processes if needed
+            local_bin_dir = os.path.dirname(local_bin)
+            if local_bin_dir not in os.environ["PATH"]:
+                 os.environ["PATH"] = local_bin_dir + os.pathsep + os.environ["PATH"]
+            logger.info(f"Found Claude at {CLAUDE_EXECUTABLE}")
+        else:
+            logger.warning("Claude CLI not found in PATH or ~/.local/bin/claude")
+
     try:
         proc = await asyncio.create_subprocess_exec(
-            "claude", "--version",
+            CLAUDE_EXECUTABLE, "--version",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE
         )
