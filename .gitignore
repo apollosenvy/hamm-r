@@ -36,5 +36,8 @@ termux/certs/
 *.key
 *.crt
 
+# Internal dev plans
+docs/plans/
+
 # Environment
 .env
