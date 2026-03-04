@@ -6,13 +6,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [SessionEntity::class, MessageEntity::class],
-    version = 1,
+    entities = [SessionEntity::class, MessageEntity::class, PendingMessageEntity::class],
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun messageDao(): MessageDao
+    abstract fun pendingMessageDao(): PendingMessageDao
 
     companion object {
         @Volatile
