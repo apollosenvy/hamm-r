@@ -6,6 +6,7 @@ public enum ClientMessage: Encodable, Sendable {
     case prompt(Prompt)
     case approvalResponse(ApprovalResponse)
     case cancel(Cancel)
+    case inputResponse(InputResponse)
 
     // MARK: - Associated Value Types
 
@@ -107,6 +108,23 @@ public enum ClientMessage: Encodable, Sendable {
         }
     }
 
+    public struct InputResponse: Encodable, Sendable {
+        public let type: String = "input_response"
+        public let sessionId: String
+        public let answers: [String: String]
+
+        public init(sessionId: String, answers: [String: String]) {
+            self.sessionId = sessionId
+            self.answers = answers
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case type
+            case sessionId = "session_id"
+            case answers
+        }
+    }
+
     // MARK: - Encodable Conformance
 
     public func encode(to encoder: Encoder) throws {
@@ -118,6 +136,8 @@ public enum ClientMessage: Encodable, Sendable {
         case .approvalResponse(let value):
             try value.encode(to: encoder)
         case .cancel(let value):
+            try value.encode(to: encoder)
+        case .inputResponse(let value):
             try value.encode(to: encoder)
         }
     }

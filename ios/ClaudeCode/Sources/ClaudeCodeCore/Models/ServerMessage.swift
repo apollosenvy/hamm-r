@@ -12,6 +12,7 @@ public enum ServerMessage: Sendable {
     case replayStart(ReplayStart)
     case replayEnd(ReplayEnd)
     case sessionExpired(SessionExpired)
+    case inputRequest(InputRequestMsg)
 
     // MARK: - Associated Value Types
 
@@ -119,6 +120,37 @@ public enum ServerMessage: Sendable {
         }
     }
 
+    public struct InputRequestMsg: Codable, Sendable {
+        public let sessionId: String?
+        public let toolUseId: String
+        public let questions: [InputQuestion]
+
+        enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+            case toolUseId = "tool_use_id"
+            case questions
+        }
+    }
+
+    public struct InputQuestion: Codable, Sendable {
+        public let question: String
+        public let header: String?
+        public let options: [InputOption]
+        public let multiSelect: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case question
+            case header
+            case options
+            case multiSelect
+        }
+    }
+
+    public struct InputOption: Codable, Sendable {
+        public let label: String
+        public let description: String?
+    }
+
     /// Extract the tab session ID from any server message variant.
     public var tabSessionId: String? {
         switch self {
@@ -131,6 +163,7 @@ public enum ServerMessage: Sendable {
         case .replayStart(let r): return r.sessionId
         case .replayEnd(let r): return r.sessionId
         case .sessionExpired(let s): return s.sessionId
+        case .inputRequest(let i): return i.sessionId
         }
     }
 }
@@ -176,6 +209,9 @@ extension ServerMessage: Decodable {
         case "session_expired":
             let value = try singleContainer.decode(SessionExpired.self)
             self = .sessionExpired(value)
+        case "input_request":
+            let value = try singleContainer.decode(InputRequestMsg.self)
+            self = .inputRequest(value)
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type,

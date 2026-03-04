@@ -36,6 +36,7 @@ public struct Session: Identifiable, Sendable {
     public var streamingMessageId: String?
     public var pendingAttachments: [Attachment]
     public var pendingApproval: ApprovalRequest?
+    public var pendingInputRequest: ServerMessage.InputRequestMsg?
     public var activeTasks: [ActiveTask]
     public var modelName: String?
     public let createdAt: Date
@@ -50,6 +51,7 @@ public struct Session: Identifiable, Sendable {
         streamingMessageId: String? = nil,
         pendingAttachments: [Attachment] = [],
         pendingApproval: ApprovalRequest? = nil,
+        pendingInputRequest: ServerMessage.InputRequestMsg? = nil,
         activeTasks: [ActiveTask] = [],
         modelName: String? = nil,
         createdAt: Date = Date()
@@ -63,6 +65,7 @@ public struct Session: Identifiable, Sendable {
         self.streamingMessageId = streamingMessageId
         self.pendingAttachments = pendingAttachments
         self.pendingApproval = pendingApproval
+        self.pendingInputRequest = pendingInputRequest
         self.activeTasks = activeTasks
         self.modelName = modelName
         self.createdAt = createdAt

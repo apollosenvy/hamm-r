@@ -134,6 +134,26 @@ Respond to a tool approval request from the server.
 | `approved` | boolean | no | Whether to allow the tool execution. Default `false`. |
 | `always_approve` | boolean | no | If `true`, tells Claude to auto-approve similar commands for the remainder of the session. Default `false`. |
 
+### `input_response`
+
+Respond to an `input_request` from the server (triggered by the `AskUserQuestion` tool). Contains the user's selections mapped by question text.
+
+```json
+{
+  "type": "input_response",
+  "session_id": "uuid-of-tab",
+  "answers": {
+    "What is your favorite color?": "Blue"
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `type` | string | yes | Must be `"input_response"` |
+| `session_id` | string | yes | Tab session ID for routing. |
+| `answers` | object | no | Map of question text to the user's selected answer(s). Multiple selections are joined with `", "`. Empty map means the user skipped the question. |
+
 ### `cancel`
 
 Cancel the running Claude CLI subprocess for a session.
@@ -384,6 +404,48 @@ Sent in response to a `reconnect` message when the requested session no longer e
 | `session_id` | string | Tab session ID that no longer exists |
 
 The client should clear the `claude_session_id` for this session so the next prompt starts a fresh CLI subprocess.
+
+### `input_request`
+
+The CLI invoked the `AskUserQuestion` tool. The server intercepts this and forwards the questions to the client for user input. The client should display a selection dialog and respond with `input_response`.
+
+```json
+{
+  "type": "input_request",
+  "session_id": "uuid-of-tab",
+  "tool_use_id": "toolu_019ZZzwzWBMvtQFfJZeomK3S",
+  "questions": [
+    {
+      "question": "What is your favorite color?",
+      "header": "Color",
+      "options": [
+        { "label": "Red", "description": "The color red" },
+        { "label": "Blue", "description": "The color blue" },
+        { "label": "Green", "description": "The color green" }
+      ],
+      "multiSelect": false
+    }
+  ]
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"input_request"` |
+| `session_id` | string | Tab session ID for routing |
+| `tool_use_id` | string | The tool use ID from the CLI event |
+| `questions` | array | Array of question objects |
+
+**Question object:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `question` | string | The question text to display |
+| `header` | string | Optional header/category label |
+| `options` | array | Array of option objects (`label`, `description`) |
+| `multiSelect` | boolean | If `true`, the user can select multiple options. Default `false`. |
+
+**Note:** The CLI auto-fails the `AskUserQuestion` tool in `--print` mode. The user's answer is forwarded as a follow-up user message to the CLI stdin, so Claude receives it as the next conversational turn.
 
 ---
 

@@ -97,6 +97,24 @@ struct ChatView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: Binding(
+            get: { activeSession?.pendingInputRequest != nil },
+            set: { if !$0 { viewModel.respondToInputRequest(viewModel.activeSessionId, answers: [:]) } }
+        )) {
+            if let inputRequest = activeSession?.pendingInputRequest {
+                InputRequestDialog(
+                    request: inputRequest,
+                    onRespond: { answers in
+                        viewModel.respondToInputRequest(viewModel.activeSessionId, answers: answers)
+                    },
+                    onDismiss: {
+                        viewModel.respondToInputRequest(viewModel.activeSessionId, answers: [:])
+                    }
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
     }
 }
 

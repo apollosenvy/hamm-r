@@ -128,6 +128,7 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
             s.streamingMessageId = nil
             s.pendingAttachments = []
             s.pendingApproval = nil
+            s.pendingInputRequest = nil
             s.activeTasks = []
             return s
         }
@@ -256,6 +257,23 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
         updateSession(sessionId) { s in
             var s = s
             s.pendingApproval = nil
+            return s
+        }
+    }
+
+    public func respondToInputRequest(_ sessionId: String, answers: [String: String]) {
+        guard let session = sessions.first(where: { $0.id == sessionId }),
+              session.pendingInputRequest != nil else { return }
+
+        let response = ClientMessage.InputResponse(
+            sessionId: sessionId,
+            answers: answers
+        )
+        wsClient.send(.inputResponse(response))
+
+        updateSession(sessionId) { s in
+            var s = s
+            s.pendingInputRequest = nil
             return s
         }
     }
@@ -425,6 +443,14 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
             updateSession(targetSessionId) { s in
                 var s = s
                 s.claudeSessionId = nil
+                return s
+            }
+
+        case .inputRequest(let req):
+            print("[MultiSessionViewModel] Input request for session \(targetSessionId): \(req.questions.count) question(s)")
+            updateSession(targetSessionId) { s in
+                var s = s
+                s.pendingInputRequest = req
                 return s
             }
         }
