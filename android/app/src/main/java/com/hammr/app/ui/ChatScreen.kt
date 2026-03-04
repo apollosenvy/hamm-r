@@ -329,40 +329,50 @@ fun ChatScreen(
         },
         containerColor = TerminalColors.Background
     ) { paddingValues ->
-        AnimatedContent(
-            targetState = messages.isEmpty(),
-            transitionSpec = {
-                fadeIn(tween(200)) togetherWith fadeOut(tween(150))
-            },
-            label = "chat_content"
-        ) { isEmpty ->
-            if (isEmpty) {
-                EmptyState(
-                    connectionState = connectionState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                    contentPadding = PaddingValues(vertical = 8.dp)
-                ) {
-                    items(messages, key = { it.id }) { message ->
-                        MessageBubble(message = message)
-                    }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            // Offline banner
+            AnimatedVisibility(
+                visible = connectionState != ConnectionState.CONNECTED
+            ) {
+                OfflineBanner()
+            }
 
-                    // Active tasks indicator
-                    if (activeTasks.isNotEmpty()) {
-                        item {
-                            ActiveTasksIndicator(tasks = activeTasks)
+            AnimatedContent(
+                targetState = messages.isEmpty(),
+                transitionSpec = {
+                    fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                },
+                modifier = Modifier.weight(1f),
+                label = "chat_content"
+            ) { isEmpty ->
+                if (isEmpty) {
+                    EmptyState(
+                        connectionState = connectionState,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        items(messages, key = { it.id }) { message ->
+                            MessageBubble(message = message)
                         }
-                    } else if (isLoading) {
-                        item {
-                            ThinkingIndicator()
+
+                        // Active tasks indicator
+                        if (activeTasks.isNotEmpty()) {
+                            item {
+                                ActiveTasksIndicator(tasks = activeTasks)
+                            }
+                        } else if (isLoading) {
+                            item {
+                                ThinkingIndicator()
+                            }
                         }
                     }
                 }
@@ -691,5 +701,31 @@ private fun ActiveTasksIndicator(tasks: List<ActiveTask>) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OfflineBanner() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(TerminalColors.Warning.copy(alpha = 0.15f))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.CloudOff,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = TerminalColors.Warning
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "Offline \u2014 messages will be sent when connection restores",
+            color = TerminalColors.Warning,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
