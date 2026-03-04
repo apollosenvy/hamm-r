@@ -26,6 +26,7 @@ data class Session(
     val pendingAttachments: List<Attachment> = emptyList(),
     val pendingApproval: ApprovalRequest? = null,
     val activeTasks: List<ActiveTask> = emptyList(),  // Currently running tools
+    val modelName: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     /**

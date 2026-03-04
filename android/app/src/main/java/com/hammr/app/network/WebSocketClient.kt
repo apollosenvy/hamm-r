@@ -183,13 +183,14 @@ class WebSocketClient(
         _connectionState.value = ConnectionState.DISCONNECTED
     }
 
-    fun sendPrompt(text: String, tabSessionId: String, claudeSessionId: String? = null, attachments: List<AttachmentData>? = null, skipPermissions: Boolean = false) {
+    fun sendPrompt(text: String, tabSessionId: String, claudeSessionId: String? = null, attachments: List<AttachmentData>? = null, skipPermissions: Boolean = false, model: String? = null) {
         val message = ClientMessage.Prompt(
             text = text,
             sessionId = tabSessionId,
             claudeSessionId = claudeSessionId,
             attachments = attachments?.takeIf { it.isNotEmpty() },
-            skipPermissions = skipPermissions
+            skipPermissions = skipPermissions,
+            model = model
         )
         send(json.encodeToString(ClientMessage.Prompt.serializer(), message))
     }

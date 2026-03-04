@@ -114,7 +114,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         if (_sessions.value.size >= MAX_SESSIONS) {
             return false
         }
-        val newSession = Session()
+        val newSession = Session(modelName = Settings.modelNameSetting)
         _sessions.update { it + newSession }
         _activeSessionId.value = newSession.id
         persistSession(newSession)
@@ -164,6 +164,12 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         }
         viewModelScope.launch(Dispatchers.IO) {
             repository.clearSession(sessionId)
+        }
+    }
+
+    fun setSessionModel(sessionId: String, model: String) {
+        updateSession(sessionId) { session ->
+            session.copy(modelName = model)
         }
     }
 
@@ -381,8 +387,10 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         // Send to server with tab session ID for routing
         viewModelScope.launch {
             val attachmentData = convertAttachments(attachments)
-            val claudeSessionId = _sessions.value.find { it.id == sessionId }?.claudeSessionId
-            wsClient.sendPrompt(text, sessionId, claudeSessionId, attachmentData, Settings.skipPermissionsEnabled)
+            val currentSession = _sessions.value.find { it.id == sessionId }
+            val claudeSessionId = currentSession?.claudeSessionId
+            val model = currentSession?.modelName ?: Settings.modelNameSetting
+            wsClient.sendPrompt(text, sessionId, claudeSessionId, attachmentData, Settings.skipPermissionsEnabled, model)
         }
     }
 

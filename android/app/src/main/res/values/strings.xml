@@ -78,6 +78,15 @@
     <string name="settings_changes_note">Changes apply on next connection attempt.</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
 
+    <!-- Model Settings -->
+    <string name="settings_model">Model</string>
+    <string name="settings_default_model">Default Model</string>
+    <string name="settings_model_hint">Applied to new sessions. Override per-session from the chat screen.</string>
+    <string name="settings_model_custom">Custom</string>
+    <string name="settings_model_custom_label">Full Model ID</string>
+    <string name="settings_model_custom_hint">e.g., claude-sonnet-4-6</string>
+    <string name="chat_model_label">Model:</string>
+
     <!-- Errors -->
     <string name="error_prefix">Error: %1$s</string>
     <string name="error_not_connected">Cannot send: not connected</string>

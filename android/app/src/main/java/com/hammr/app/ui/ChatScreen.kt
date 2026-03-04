@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
@@ -47,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -61,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -301,6 +305,14 @@ fun ChatScreen(
                         onNewSession = { viewModel.createSession() }
                     )
                 }
+
+                // Per-session model indicator
+                ModelIndicator(
+                    currentModel = activeSession?.modelName ?: "sonnet",
+                    onModelSelected = { model ->
+                        viewModel.setSessionModel(activeSessionId, model)
+                    }
+                )
             }
         },
         bottomBar = {
@@ -540,6 +552,80 @@ private fun ThinkingIndicator() {
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
             )
+        }
+    }
+}
+
+@Composable
+private fun ModelIndicator(
+    currentModel: String,
+    onModelSelected: (String) -> Unit
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    val models = listOf("sonnet", "opus", "haiku")
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(TerminalColors.Surface)
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Model:",
+            color = TerminalColors.OnSurfaceDim,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Box {
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { showMenu = true },
+                color = TerminalColors.SurfaceVariant,
+                shape = RoundedCornerShape(4.dp)
+            ) {
+                Text(
+                    text = currentModel,
+                    color = TerminalColors.Primary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false }
+            ) {
+                models.forEach { model ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = model.replaceFirstChar { it.uppercase() },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp
+                            )
+                        },
+                        onClick = {
+                            onModelSelected(model)
+                            showMenu = false
+                        },
+                        leadingIcon = {
+                            if (currentModel == model) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = TerminalColors.Primary
+                                )
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 }

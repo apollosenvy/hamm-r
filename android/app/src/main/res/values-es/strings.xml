@@ -52,6 +52,12 @@
     <string name="settings_current_url">URL actual: %1$s</string>
     <string name="settings_changes_note">Los cambios se aplican en la próxima conexión.</string>
 
+    <!-- Model Settings -->
+    <string name="settings_model">Modelo</string>
+    <string name="settings_default_model">Modelo Predeterminado</string>
+    <string name="settings_model_hint">Se aplica a nuevas sesiones. Cambiar por sesión desde la pantalla de chat.</string>
+    <string name="chat_model_label">Modelo:</string>
+
     <!-- Errors -->
     <string name="error_not_connected">No se puede enviar: sin conexión</string>
     <string name="error_response_timeout">Tiempo de espera agotado. Toca para reintentar.</string>

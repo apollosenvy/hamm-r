@@ -7,6 +7,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Encrypted settings manager using EncryptedSharedPreferences.
@@ -19,9 +20,11 @@ object Settings {
     private const val KEY_SKIP_PERMISSIONS = "skip_permissions"
     private const val KEY_USE_WSS = "use_wss"
     private const val KEY_AUTH_TOKEN = "auth_token"
+    private const val KEY_MODEL_NAME = "model_name"
 
     private const val DEFAULT_HOST = "your-server.example.com"
     private const val DEFAULT_PORT = 8765
+    private const val DEFAULT_MODEL = "sonnet"
 
     private lateinit var prefs: SharedPreferences
 
@@ -33,6 +36,9 @@ object Settings {
 
     private val _useWss = MutableStateFlow(false)
     val useWss: StateFlow<Boolean> = _useWss
+
+    private val _modelName = MutableStateFlow(DEFAULT_MODEL)
+    val modelName: StateFlow<String> = _modelName.asStateFlow()
 
     fun init(context: Context) {
         prefs = try {
@@ -54,6 +60,7 @@ object Settings {
 
         _useWss.value = prefs.getBoolean(KEY_USE_WSS, false)
         _skipPermissions.value = prefs.getBoolean(KEY_SKIP_PERMISSIONS, false)
+        _modelName.value = prefs.getString(KEY_MODEL_NAME, DEFAULT_MODEL) ?: DEFAULT_MODEL
         updateUrl()
     }
 
@@ -90,6 +97,13 @@ object Settings {
         get() = prefs.getString(KEY_AUTH_TOKEN, "") ?: ""
         set(value) {
             prefs.edit().putString(KEY_AUTH_TOKEN, value).apply()
+        }
+
+    var modelNameSetting: String
+        get() = prefs.getString(KEY_MODEL_NAME, DEFAULT_MODEL) ?: DEFAULT_MODEL
+        set(value) {
+            prefs.edit().putString(KEY_MODEL_NAME, value).apply()
+            _modelName.value = value
         }
 
     private fun updateUrl() {

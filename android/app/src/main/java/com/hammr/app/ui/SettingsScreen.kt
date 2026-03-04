@@ -3,6 +3,8 @@ package com.hammr.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,7 +50,7 @@ import com.hammr.app.R
 import com.hammr.app.Settings
 import com.hammr.app.ui.theme.TerminalColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit
@@ -56,6 +60,16 @@ fun SettingsScreen(
     var skipPermissions by remember { mutableStateOf(Settings.skipPermissionsEnabled) }
     var useWss by remember { mutableStateOf(Settings.useWssEnabled) }
     var authToken by remember { mutableStateOf(Settings.authToken) }
+    var selectedModel by remember { mutableStateOf(Settings.modelNameSetting) }
+    var isCustomModel by remember {
+        val current = Settings.modelNameSetting
+        mutableStateOf(current != "sonnet" && current != "opus" && current != "haiku")
+    }
+    var customModelText by remember {
+        val current = Settings.modelNameSetting
+        mutableStateOf(if (current != "sonnet" && current != "opus" && current != "haiku") current else "")
+    }
+    val presetModels = listOf("sonnet", "opus", "haiku")
 
     Scaffold(
         topBar = {
@@ -173,6 +187,107 @@ fun SettingsScreen(
                         skipPermissions = it
                         Settings.skipPermissionsEnabled = it
                     }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Model Section
+            SectionHeader(text = "MODEL")
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SettingsCard {
+                Text(
+                    text = "Default Model",
+                    color = TerminalColors.OnSurface,
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    presetModels.forEach { model ->
+                        val isSelected = selectedModel == model && !isCustomModel
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedModel = model
+                                isCustomModel = false
+                                Settings.modelNameSetting = model
+                            },
+                            label = {
+                                Text(
+                                    text = model,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = TerminalColors.Primary.copy(alpha = 0.2f),
+                                selectedLabelColor = TerminalColors.Primary,
+                                containerColor = TerminalColors.SurfaceBright,
+                                labelColor = TerminalColors.OnSurfaceDim
+                            )
+                        )
+                    }
+
+                    FilterChip(
+                        selected = isCustomModel,
+                        onClick = {
+                            isCustomModel = true
+                            if (customModelText.isNotBlank()) {
+                                selectedModel = customModelText
+                                Settings.modelNameSetting = customModelText
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = "Custom",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = TerminalColors.Primary.copy(alpha = 0.2f),
+                            selectedLabelColor = TerminalColors.Primary,
+                            containerColor = TerminalColors.SurfaceBright,
+                            labelColor = TerminalColors.OnSurfaceDim
+                        )
+                    )
+                }
+
+                if (isCustomModel) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = customModelText,
+                        onValueChange = {
+                            customModelText = it
+                            if (it.isNotBlank()) {
+                                selectedModel = it
+                                Settings.modelNameSetting = it
+                            }
+                        },
+                        label = { Text("Full Model ID") },
+                        placeholder = { Text("e.g., claude-sonnet-4-6") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = settingsTextFieldColors(),
+                        singleLine = true
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Applied to new sessions. Override per-session from the chat screen.",
+                    color = TerminalColors.OnSurfaceDim.copy(alpha = 0.5f),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
                 )
             }
 

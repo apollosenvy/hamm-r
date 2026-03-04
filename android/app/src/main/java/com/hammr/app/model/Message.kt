@@ -70,7 +70,8 @@ sealed class ClientMessage {
         val claudeSessionId: String? = null,  // CLI --resume ID
         val attachments: List<AttachmentData>? = null,
         @SerialName("skip_permissions")
-        val skipPermissions: Boolean = false
+        val skipPermissions: Boolean = false,
+        val model: String? = null
     ) : ClientMessage()
 
     @Serializable
