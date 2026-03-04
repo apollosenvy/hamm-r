@@ -3,10 +3,12 @@ package com.hammr.app.viewmodel
 import android.app.Application
 import android.net.Uri
 import android.util.Base64
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hammr.app.Settings
 import com.hammr.app.data.AppDatabase
+import com.hammr.app.data.PendingMessageEntity
 import com.hammr.app.data.SessionRepository
 import com.hammr.app.model.ActiveTask
 import com.hammr.app.model.ApprovalRequest
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /**
  * ViewModel for managing multiple chat sessions (tabs) with Room persistence.
@@ -36,6 +39,9 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
 
     private val db = AppDatabase.getInstance(application)
     private val repository = SessionRepository(db.sessionDao(), db.messageDao())
+    private val pendingDao = db.pendingMessageDao()
+    private val maxQueueDepth = 10
+    private val queueExpiryMs = 3600_000L  // 1 hour
 
     // All sessions
     private val _sessions = MutableStateFlow<List<Session>>(listOf(Session()))
@@ -57,6 +63,9 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         is ServerMessage.Complete -> sessionId
         is ServerMessage.Error -> sessionId
         is ServerMessage.ToolStatus -> sessionId
+        is ServerMessage.ReplayStart -> sessionId
+        is ServerMessage.ReplayEnd -> sessionId
+        is ServerMessage.SessionExpired -> sessionId
     }
 
     init {
@@ -64,6 +73,14 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         observeConnection()
         observeMessages()
         observeServerUrl()
+
+        wsClient.onReconnected = { lastEventIds ->
+            viewModelScope.launch {
+                lastEventIds.forEach { (sid, eid) -> wsClient.sendReconnect(sid, eid) }
+                flushPendingQueue()
+            }
+        }
+
         connect()
     }
 
@@ -339,6 +356,22 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
                     }
                 }
             }
+
+            is ServerMessage.ReplayStart -> {
+                Log.d("MultiSessionViewModel", "Replay start for session $targetSessionId (partial=${message.partial})")
+            }
+
+            is ServerMessage.ReplayEnd -> {
+                Log.d("MultiSessionViewModel", "Replay end for session $targetSessionId")
+            }
+
+            is ServerMessage.SessionExpired -> {
+                Log.d("MultiSessionViewModel", "Session expired: $targetSessionId")
+                // Clear the CLI session ID so the next message starts a fresh session
+                updateSession(targetSessionId) { session ->
+                    session.copy(claudeSessionId = null)
+                }
+            }
         }
     }
 
@@ -358,6 +391,32 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         persistMessage(sessionId, message)
     }
 
+    // ==================== Offline Queue ====================
+
+    private suspend fun flushPendingQueue() {
+        withContext(Dispatchers.IO) {
+            pendingDao.deleteExpired(System.currentTimeMillis() - queueExpiryMs)
+            val pending = pendingDao.getPendingMessages()
+            for (msg in pending.take(maxQueueDepth)) {
+                val session = _sessions.value.find { it.id == msg.sessionId }
+                if (session != null) {
+                    pendingDao.updateStatus(msg.id, "sent")
+                    wsClient.sendPrompt(
+                        msg.text,
+                        msg.sessionId,
+                        session.claudeSessionId,
+                        null,
+                        Settings.skipPermissionsEnabled,
+                        msg.model
+                    )
+                    // Set loading state for the session
+                    updateSession(msg.sessionId) { s -> s.copy(isLoading = true) }
+                }
+            }
+            pendingDao.deleteSent()
+        }
+    }
+
     // ==================== User Actions ====================
 
     fun sendMessage(text: String) {
@@ -368,7 +427,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
 
         val attachments = session.pendingAttachments.toList()
 
-        // Add user message
+        // Add user message to UI immediately
         val userMessage = ChatMessage(
             role = MessageRole.USER,
             content = text,
@@ -378,11 +437,27 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         updateSession(sessionId) { s ->
             s.copy(
                 messages = s.messages + userMessage,
-                isLoading = true,
+                isLoading = _connectionState.value == ConnectionState.CONNECTED,
                 pendingAttachments = emptyList()
             )
         }
         persistMessage(sessionId, userMessage)
+
+        // If disconnected, queue the message for later delivery
+        if (_connectionState.value != ConnectionState.CONNECTED) {
+            Log.d("MultiSessionViewModel", "Offline: queuing message for session $sessionId")
+            viewModelScope.launch(Dispatchers.IO) {
+                val model = session.modelName ?: Settings.modelNameSetting
+                pendingDao.insert(PendingMessageEntity(
+                    id = UUID.randomUUID().toString(),
+                    sessionId = sessionId,
+                    text = text,
+                    model = model,
+                    attachmentsJson = null  // attachments not supported in offline queue
+                ))
+            }
+            return
+        }
 
         // Send to server with tab session ID for routing
         viewModelScope.launch {
