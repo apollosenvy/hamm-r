@@ -58,6 +58,7 @@ VALID_MESSAGE_TYPES = {
     "prompt": [],  # text or attachments required, validated separately
     "approval_response": ["request_id"],
     "cancel": [],
+    "reconnect": [],  # session_id and last_event_id extracted from data
 }
 
 
@@ -153,6 +154,8 @@ class ClaudeBridge:
         self.session = Session()
         self.tab_session_id = session_id  # Tab routing ID from client
         self.last_output_time: float = 0.0
+        self.event_counter: int = 0
+        self.replay_buffer: deque = deque(maxlen=200)
 
     def _ensure_temp_dir(self) -> Path:
         """Create or return the session's temp directory for attachments."""
@@ -209,8 +212,11 @@ class ClaudeBridge:
         return attachments
 
     async def send(self, msg: dict):
-        """Send JSON message to client, tagged with this bridge's session_id."""
+        """Send JSON message to client, tagged with this bridge's session_id and event_id for replay support."""
+        self.event_counter += 1
+        msg["event_id"] = self.event_counter
         msg["session_id"] = self.tab_session_id
+        self.replay_buffer.append(dict(msg))  # copy so mutations don't affect buffer
         try:
             await self.ws.send(json.dumps(msg))
         except websockets.exceptions.ConnectionClosed:
@@ -890,6 +896,37 @@ async def handle_client(websocket, auth_token: Optional[str] = None, max_session
 
             elif msg_type == "cancel":
                 await manager.cancel_session(tab_session_id)
+
+            elif msg_type == "reconnect":
+                last_event_id = data.get("last_event_id", 0)
+                bridge = manager.bridges.get(tab_session_id)
+                if bridge:
+                    # Determine if replay is only partial (client missed events beyond buffer)
+                    buffer_start = bridge.event_counter - len(bridge.replay_buffer)
+                    partial = last_event_id < buffer_start
+                    try:
+                        await websocket.send(json.dumps({
+                            "type": "replay_start",
+                            "session_id": tab_session_id,
+                            "partial": partial
+                        }))
+                        for event in bridge.replay_buffer:
+                            if event.get("event_id", 0) > last_event_id:
+                                await websocket.send(json.dumps(event))
+                        await websocket.send(json.dumps({
+                            "type": "replay_end",
+                            "session_id": tab_session_id
+                        }))
+                    except websockets.exceptions.ConnectionClosed:
+                        logger.warning("Connection closed during replay")
+                else:
+                    try:
+                        await websocket.send(json.dumps({
+                            "type": "session_expired",
+                            "session_id": tab_session_id
+                        }))
+                    except websockets.exceptions.ConnectionClosed:
+                        pass
 
     except websockets.exceptions.ConnectionClosed:
         logger.info("Client disconnected")
