@@ -151,9 +151,24 @@ The protocol uses JSON messages over a single WebSocket connection. Each message
 
 Key message flows:
 1. **Auth** (optional): Client sends `auth` with token, server responds with `auth_ok` or closes the connection.
-2. **Prompt**: Client sends `prompt` with text and optional attachments. Server streams back `delta` messages, then `message` for complete blocks, and finally `complete` with the CLI session ID.
+2. **Prompt**: Client sends `prompt` with text, optional attachments, and an optional `model` field (e.g. `"claude-sonnet-4-20250514"`). Server streams back `delta` messages, then `message` for complete blocks, and finally `complete` with the CLI session ID.
 3. **Tool Approval**: Server sends `approval_request` when Claude needs permission. Client responds with `approval_response`. Server forwards the decision to the CLI subprocess via stdin.
 4. **Cancel**: Client sends `cancel` to terminate the running subprocess for a session.
+
+### Reconnect Protocol
+
+Every server-to-client message includes an `event_id` (monotonically increasing integer per session). When the client reconnects after a disconnect, it sends a `reconnect` message containing its `last_event_id`. The server replays any events the client missed from its replay buffer, then resumes normal streaming.
+
+```
+Client                          Server
+  |                                |
+  |--- reconnect {last_event_id} ->|
+  |                                |--- (replay missed events) -->
+  |<-- delta {event_id: N+1} ------|
+  |<-- delta {event_id: N+2} ------|
+  |<-- ...                         |
+  |<-- (live stream resumes) ------|
+```
 
 ## Security Architecture
 
@@ -178,6 +193,25 @@ Key message flows:
 - **Permission Delegation:** Claude CLI runs with `--permission-mode delegate` by default, sending permission requests back through the bridge to the mobile client for explicit approval. Users can opt into `--dangerously-skip-permissions` via the settings toggle.
 - **Subprocess Isolation:** Each tab session gets its own Claude CLI subprocess with its own temp directory for attachments. Temp directories are cleaned up on session close.
 
+## Store-and-Forward
+
+HAMM-R is designed for mobile networks where connectivity is intermittent. A store-and-forward mechanism ensures no messages are lost during disconnects.
+
+### Client-Side Pending Message Queue
+
+When the WebSocket is disconnected, prompts are queued locally rather than discarded:
+
+- **Android:** Pending messages are stored in the Room database (`PendingMessageEntity` table) with the full prompt text, attachments, session ID, and a timestamp. On reconnect, the queue is drained in FIFO order.
+- **iOS:** Pending messages are held in an in-memory queue within `MultiSessionViewModel` and retried on reconnect.
+
+### Server-Side Replay Buffer
+
+The bridge server maintains a circular replay buffer of the most recent 200 server-to-client events per session. Each event is tagged with a monotonically increasing `event_id`. When a client reconnects and sends a `reconnect` message with its `last_event_id`, the server replays all buffered events after that ID before resuming live streaming. This ensures the client does not miss deltas, completion messages, or approval requests that arrived while it was disconnected.
+
+### Event ID Tracking
+
+Every server-to-client message within a session carries an integer `event_id` field. The client persists the highest received `event_id` per session and includes it in `reconnect` messages. This allows the server to determine exactly which events the client has already received and replay only the gap.
+
 ## Data Flow
 
 ### Prompt to Response
@@ -187,7 +221,7 @@ Key message flows:
 2. MultiSessionViewModel.sendMessage()
    a. Creates ChatMessage with role=USER, persists to Room/UserDefaults
    b. Converts attachments to base64 AttachmentData
-   c. Calls WebSocketClient.sendPrompt(text, tabSessionId, claudeSessionId, attachments, skipPermissions)
+   c. Calls WebSocketClient.sendPrompt(text, tabSessionId, claudeSessionId, attachments, skipPermissions, model)
 3. WebSocketClient serializes to JSON, sends over WebSocket
 4. Bridge server handle_client() receives message
    a. Validates JSON structure
@@ -196,7 +230,7 @@ Key message flows:
    d. Spawns asyncio task: bridge.handle_prompt()
 5. ClaudeBridge.handle_prompt()
    a. Saves attachments to temp dir (if any)
-   b. Builds claude CLI command with flags
+   b. Builds claude CLI command with flags (includes `--model` if specified in the prompt)
    c. Spawns subprocess with stdin/stdout pipes
    d. Sends prompt via stdin as stream-json
    e. Reads stdout line by line, parsing stream-json events
@@ -270,8 +304,8 @@ The system has two distinct session ID concepts:
 - **Settings:** Stored via `SettingsManager` using UserDefaults and/or Keychain
 - **Chat History:** Sessions and messages serialized as Codable structs
 
-### Server (Stateless)
+### Server (In-Memory Only)
 
-- The bridge server holds no persistent state. Session data lives only in memory for the duration of a WebSocket connection.
+- The bridge server holds no persistent state on disk. Session data and the replay buffer (up to 200 events per session) live only in memory for the duration of a WebSocket connection.
 - Attachment temp directories are created per-session and cleaned up on disconnect.
 - The health check endpoint reports uptime and active connection count only.

@@ -308,6 +308,8 @@ options:
   --health-port PORT       Health check HTTP port (default: WS port + 1)
 ```
 
+**Note:** The `--model` flag is not a server argument. Model selection is done per-prompt from the mobile client. The client sends a `model` field in each `prompt` message (e.g. `"claude-sonnet-4-20250514"`), and the bridge server passes it through to the Claude CLI via its `--model` flag. If no model is specified, the CLI uses its default.
+
 ### Health Check Endpoint
 
 The server runs an HTTP health check on port+1 (default 8766):
@@ -358,8 +360,9 @@ If Claude CLI produces no output for 30 minutes, the server kills the subprocess
 ### WebSocket Disconnects
 
 1. Check for network changes (Wi-Fi to cellular). The client auto-reconnects with exponential backoff (up to 5 attempts).
-2. For long-running operations, ensure your reverse proxy (if any) has a sufficient `proxy_read_timeout` (at least 3600s).
-3. The OkHttp client sends pings every 30 seconds to keep the connection alive.
+2. **Store-and-forward:** Messages sent while disconnected are queued locally (Room DB on Android, in-memory on iOS) and automatically delivered when the connection is restored. The server maintains a replay buffer of the last 200 events per session, so responses that arrived during the disconnect are replayed to the client on reconnect. No manual intervention is needed.
+3. For long-running operations, ensure your reverse proxy (if any) has a sufficient `proxy_read_timeout` (at least 3600s).
+4. The OkHttp client sends pings every 30 seconds to keep the connection alive.
 
 ### Permission Errors
 
