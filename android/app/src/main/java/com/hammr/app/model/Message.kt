@@ -94,6 +94,15 @@ sealed class ClientMessage {
         @SerialName("session_id")
         val sessionId: String  // Tab session ID for routing
     ) : ClientMessage()
+
+    @Serializable
+    @SerialName("input_response")
+    data class InputResponse(
+        val type: String = "input_response",
+        @SerialName("session_id")
+        val sessionId: String,
+        val answers: Map<String, String>
+    ) : ClientMessage()
 }
 
 /**
@@ -191,7 +200,32 @@ sealed class ServerMessage {
         @SerialName("session_id")
         val sessionId: String? = null
     ) : ServerMessage()
+
+    @Serializable
+    @SerialName("input_request")
+    data class InputRequest(
+        val type: String = "input_request",
+        @SerialName("session_id")
+        val sessionId: String? = null,
+        @SerialName("tool_use_id")
+        val toolUseId: String,
+        val questions: List<InputQuestion>
+    ) : ServerMessage()
 }
+
+@Serializable
+data class InputQuestion(
+    val question: String,
+    val header: String? = null,
+    val options: List<InputOption>,
+    val multiSelect: Boolean = false
+)
+
+@Serializable
+data class InputOption(
+    val label: String,
+    val description: String? = null
+)
 
 /**
  * Pending approval request shown in a dialog.

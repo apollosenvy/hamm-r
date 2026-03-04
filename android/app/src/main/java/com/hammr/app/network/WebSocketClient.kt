@@ -170,6 +170,7 @@ class WebSocketClient(
                 "replay_start" -> json.decodeFromString<ServerMessage.ReplayStart>(text)
                 "replay_end" -> json.decodeFromString<ServerMessage.ReplayEnd>(text)
                 "session_expired" -> json.decodeFromString<ServerMessage.SessionExpired>(text)
+                "input_request" -> json.decodeFromString<ServerMessage.InputRequest>(text)
                 else -> {
                     Log.w(TAG, "Unknown message type: $type")
                     null
@@ -224,6 +225,11 @@ class WebSocketClient(
     fun sendCancel(tabSessionId: String) {
         val message = ClientMessage.Cancel(sessionId = tabSessionId)
         send(json.encodeToString(ClientMessage.Cancel.serializer(), message))
+    }
+
+    fun sendInputResponse(tabSessionId: String, answers: Map<String, String>) {
+        val message = ClientMessage.InputResponse(sessionId = tabSessionId, answers = answers)
+        send(json.encodeToString(ClientMessage.InputResponse.serializer(), message))
     }
 
     fun updateLastEventId(sessionId: String, eventId: Int) {

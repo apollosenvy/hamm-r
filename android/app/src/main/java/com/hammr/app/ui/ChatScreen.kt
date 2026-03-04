@@ -163,6 +163,21 @@ fun ChatScreen(
         )
     }
 
+    // Input request dialog (AskUserQuestion)
+    val pendingInputRequest = activeSession?.pendingInputRequest
+    if (pendingInputRequest != null) {
+        InputRequestDialog(
+            inputRequest = pendingInputRequest,
+            onRespond = { answers ->
+                viewModel.respondToInputRequest(activeSessionId, answers)
+            },
+            onDismiss = {
+                // Dismiss without answering
+                viewModel.respondToInputRequest(activeSessionId, emptyMap())
+            }
+        )
+    }
+
     // Attachment chooser
     if (showAttachmentChooser) {
         AlertDialog(

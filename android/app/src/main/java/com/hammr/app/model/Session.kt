@@ -25,6 +25,7 @@ data class Session(
     val streamingMessageId: String? = null,
     val pendingAttachments: List<Attachment> = emptyList(),
     val pendingApproval: ApprovalRequest? = null,
+    val pendingInputRequest: ServerMessage.InputRequest? = null,
     val activeTasks: List<ActiveTask> = emptyList(),  // Currently running tools
     val modelName: String? = null,
     val createdAt: Long = System.currentTimeMillis()

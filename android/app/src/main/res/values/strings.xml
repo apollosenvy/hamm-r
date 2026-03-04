@@ -87,6 +87,14 @@
     <string name="settings_model_custom_hint">e.g., claude-sonnet-4-6</string>
     <string name="chat_model_label">Model:</string>
 
+    <!-- Input Request Dialog (AskUserQuestion) -->
+    <string name="input_request_title">Question</string>
+    <string name="input_request_submit">Submit</string>
+    <string name="input_request_skip">Skip</string>
+    <string name="input_request_multi_hint">Select all that apply</string>
+    <string name="input_request_other">Other\u2026</string>
+    <string name="input_request_custom_label">Your answer</string>
+
     <!-- Errors -->
     <string name="error_prefix">Error: %1$s</string>
     <string name="error_not_connected">Cannot send: not connected</string>

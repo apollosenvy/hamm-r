@@ -66,6 +66,7 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         is ServerMessage.ReplayStart -> sessionId
         is ServerMessage.ReplayEnd -> sessionId
         is ServerMessage.SessionExpired -> sessionId
+        is ServerMessage.InputRequest -> sessionId
     }
 
     init {
@@ -176,7 +177,8 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
                 streamingContent = null,
                 streamingMessageId = null,
                 pendingAttachments = emptyList(),
-                pendingApproval = null
+                pendingApproval = null,
+                pendingInputRequest = null
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -372,6 +374,13 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
                     session.copy(claudeSessionId = null)
                 }
             }
+
+            is ServerMessage.InputRequest -> {
+                Log.d("MultiSessionViewModel", "Input request for session $targetSessionId: ${message.questions.size} question(s)")
+                updateSession(targetSessionId) { session ->
+                    session.copy(pendingInputRequest = message)
+                }
+            }
         }
     }
 
@@ -500,6 +509,13 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
         updateSession(_activeSessionId.value) { session ->
             session.copy(pendingAttachments = session.pendingAttachments - attachment)
         }
+    }
+
+    fun respondToInputRequest(sessionId: String, answers: Map<String, String>) {
+        val session = _sessions.value.find { it.id == sessionId } ?: return
+        if (session.pendingInputRequest == null) return
+        wsClient.sendInputResponse(sessionId, answers)
+        updateSession(sessionId) { it.copy(pendingInputRequest = null) }
     }
 
     fun approveRequest(approved: Boolean, alwaysApprove: Boolean = false) {
