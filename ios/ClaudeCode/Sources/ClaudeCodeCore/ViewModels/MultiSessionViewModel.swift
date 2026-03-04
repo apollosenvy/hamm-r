@@ -16,6 +16,20 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
     private let settings: SettingsManager
     private let lock = NSLock()
 
+    // MARK: - Offline Queue
+
+    private struct PendingMessage {
+        let id: String
+        let sessionId: String
+        let text: String
+        let model: String?
+        let createdAt: Date
+    }
+
+    private var pendingQueue: [PendingMessage] = []
+    private let maxQueueDepth = 10
+    private let queueExpiryInterval: TimeInterval = 3600  // 1 hour
+
     // MARK: - Computed
 
     public var activeSession: Session? {
@@ -55,6 +69,18 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
         wsClient.onMessageReceived = { [weak self] message in
             DispatchQueue.main.async {
                 self?.handleServerMessage(message)
+            }
+        }
+
+        wsClient.onReconnected = { [weak self] lastEventIds in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                // Send reconnect messages for all tracked sessions
+                for (sid, eid) in lastEventIds {
+                    self.wsClient.sendReconnect(tabSessionId: sid, lastEventId: eid)
+                }
+                // Flush the offline queue
+                self.flushPendingQueue()
             }
         }
     }
@@ -139,6 +165,7 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
         if trimmedText.isEmpty && session.pendingAttachments.isEmpty { return }
 
         let attachments = session.pendingAttachments
+        let isConnected = connectionState == .connected
 
         let userMessage = ChatMessage(
             role: .user,
@@ -149,9 +176,24 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
         updateSession(sessionId) { s in
             var s = s
             s.messages.append(userMessage)
-            s.isLoading = true
+            s.isLoading = isConnected
             s.pendingAttachments = []
             return s
+        }
+
+        // If disconnected, queue the message for later delivery
+        if !isConnected {
+            let model = session.modelName ?? settings.modelName
+            let pending = PendingMessage(
+                id: UUID().uuidString,
+                sessionId: sessionId,
+                text: trimmedText,
+                model: model,
+                createdAt: Date()
+            )
+            pendingQueue.append(pending)
+            print("[MultiSessionViewModel] Offline: queued message for session \(sessionId)")
+            return
         }
 
         // Convert attachments to wire format
@@ -229,6 +271,40 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
             s.streamingMessageId = nil
             return s
         }
+    }
+
+    // MARK: - Offline Queue Flush
+
+    private func flushPendingQueue() {
+        // Remove expired messages
+        let cutoff = Date().addingTimeInterval(-queueExpiryInterval)
+        pendingQueue.removeAll { $0.createdAt < cutoff }
+
+        // Send up to maxQueueDepth pending messages
+        let toSend = Array(pendingQueue.prefix(maxQueueDepth))
+        for msg in toSend {
+            guard let session = sessions.first(where: { $0.id == msg.sessionId }) else { continue }
+
+            let prompt = ClientMessage.Prompt(
+                sessionId: msg.sessionId,
+                text: msg.text,
+                claudeSessionId: session.claudeSessionId,
+                attachments: nil,
+                skipPermissions: settings.skipPermissions,
+                model: msg.model
+            )
+            wsClient.send(.prompt(prompt))
+
+            updateSession(msg.sessionId) { s in
+                var s = s
+                s.isLoading = true
+                return s
+            }
+        }
+
+        // Remove sent messages
+        let sentIds = Set(toSend.map { $0.id })
+        pendingQueue.removeAll { sentIds.contains($0.id) }
     }
 
     // MARK: - Server Message Handling
@@ -334,6 +410,21 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
                 default:
                     break
                 }
+                return s
+            }
+
+        case .replayStart(let replay):
+            print("[MultiSessionViewModel] Replay start for session \(targetSessionId) (partial=\(replay.partial ?? false))")
+
+        case .replayEnd:
+            print("[MultiSessionViewModel] Replay end for session \(targetSessionId)")
+
+        case .sessionExpired:
+            print("[MultiSessionViewModel] Session expired: \(targetSessionId)")
+            // Clear the CLI session ID so the next message starts a fresh session
+            updateSession(targetSessionId) { s in
+                var s = s
+                s.claudeSessionId = nil
                 return s
             }
         }

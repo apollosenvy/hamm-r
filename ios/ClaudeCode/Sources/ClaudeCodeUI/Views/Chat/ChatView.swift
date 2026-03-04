@@ -31,6 +31,11 @@ struct ChatView: View {
                 }
             )
 
+            // Offline banner
+            if viewModel.connectionState != .connected {
+                OfflineBanner()
+            }
+
             // Chat content
             if messages.isEmpty {
                 EmptyStateView(connectionState: viewModel.connectionState)
@@ -137,6 +142,25 @@ private struct ModelIndicatorView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
         .background(TerminalColors.surface)
+    }
+}
+
+// MARK: - Offline Banner
+
+private struct OfflineBanner: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 12))
+                .foregroundColor(.orange)
+            Text("Offline \u{2014} messages will be sent when connection restores")
+                .font(Typography.mono(size: 11))
+                .foregroundColor(.orange)
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.15))
     }
 }
 

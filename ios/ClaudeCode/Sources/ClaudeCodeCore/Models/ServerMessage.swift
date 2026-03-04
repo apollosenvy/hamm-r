@@ -9,6 +9,9 @@ public enum ServerMessage: Sendable {
     case complete(Complete)
     case error(Error)
     case toolStatus(ToolStatus)
+    case replayStart(ReplayStart)
+    case replayEnd(ReplayEnd)
+    case sessionExpired(SessionExpired)
 
     // MARK: - Associated Value Types
 
@@ -90,6 +93,32 @@ public enum ServerMessage: Sendable {
         }
     }
 
+    public struct ReplayStart: Codable, Sendable {
+        public let sessionId: String?
+        public let partial: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+            case partial
+        }
+    }
+
+    public struct ReplayEnd: Codable, Sendable {
+        public let sessionId: String?
+
+        enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+        }
+    }
+
+    public struct SessionExpired: Codable, Sendable {
+        public let sessionId: String?
+
+        enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+        }
+    }
+
     /// Extract the tab session ID from any server message variant.
     public var tabSessionId: String? {
         switch self {
@@ -99,6 +128,9 @@ public enum ServerMessage: Sendable {
         case .complete(let c): return c.sessionId
         case .error(let e): return e.sessionId
         case .toolStatus(let t): return t.sessionId
+        case .replayStart(let r): return r.sessionId
+        case .replayEnd(let r): return r.sessionId
+        case .sessionExpired(let s): return s.sessionId
         }
     }
 }
@@ -135,6 +167,15 @@ extension ServerMessage: Decodable {
         case "tool_status":
             let value = try singleContainer.decode(ToolStatus.self)
             self = .toolStatus(value)
+        case "replay_start":
+            let value = try singleContainer.decode(ReplayStart.self)
+            self = .replayStart(value)
+        case "replay_end":
+            let value = try singleContainer.decode(ReplayEnd.self)
+            self = .replayEnd(value)
+        case "session_expired":
+            let value = try singleContainer.decode(SessionExpired.self)
+            self = .sessionExpired(value)
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type,

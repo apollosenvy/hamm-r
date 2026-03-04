@@ -7,11 +7,15 @@ public protocol WebSocketClientProtocol: AnyObject, Sendable {
     var connectionState: ConnectionState { get }
     var onConnectionStateChanged: (@Sendable (ConnectionState) -> Void)? { get set }
     var onMessageReceived: (@Sendable (ServerMessage) -> Void)? { get set }
+    var onReconnected: (@Sendable ([String: Int]) -> Void)? { get set }
 
     func connect()
     func disconnect()
     func send(_ message: ClientMessage)
+    func sendRaw(_ jsonString: String)
     func updateServerUrl(_ url: String)
+    func updateLastEventId(_ sessionId: String, eventId: Int)
+    func sendReconnect(tabSessionId: String, lastEventId: Int)
 }
 
 // MARK: - Implementation
@@ -38,6 +42,10 @@ public final class WebSocketClient: NSObject, WebSocketClientProtocol, @unchecke
 
     public var onConnectionStateChanged: (@Sendable (ConnectionState) -> Void)?
     public var onMessageReceived: (@Sendable (ServerMessage) -> Void)?
+    public var onReconnected: (@Sendable ([String: Int]) -> Void)?
+
+    /// Track highest event_id per session for reconnect replay
+    private var lastEventIds: [String: Int] = [:]
 
     private var reconnectAttempts = 0
     private let maxReconnectAttempts = 5
@@ -107,20 +115,37 @@ public final class WebSocketClient: NSObject, WebSocketClientProtocol, @unchecke
         do {
             let data = try encoder.encode(message)
             guard let jsonString = String(data: data, encoding: .utf8) else { return }
-            let wsMessage = URLSessionWebSocketTask.Message.string(jsonString)
-
-            lock.lock()
-            let task = webSocketTask
-            lock.unlock()
-
-            task?.send(wsMessage) { error in
-                if let error = error {
-                    print("[WebSocketClient] Send error: \(error.localizedDescription)")
-                }
-            }
+            sendRaw(jsonString)
         } catch {
             print("[WebSocketClient] Encode error: \(error.localizedDescription)")
         }
+    }
+
+    public func sendRaw(_ jsonString: String) {
+        let wsMessage = URLSessionWebSocketTask.Message.string(jsonString)
+
+        lock.lock()
+        let task = webSocketTask
+        lock.unlock()
+
+        task?.send(wsMessage) { error in
+            if let error = error {
+                print("[WebSocketClient] Send error: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func updateLastEventId(_ sessionId: String, eventId: Int) {
+        lock.lock()
+        lastEventIds[sessionId] = eventId
+        lock.unlock()
+    }
+
+    public func sendReconnect(tabSessionId: String, lastEventId: Int) {
+        let msg = """
+        {"type":"reconnect","session_id":"\(tabSessionId)","last_event_id":\(lastEventId)}
+        """.trimmingCharacters(in: .whitespacesAndNewlines)
+        sendRaw(msg)
     }
 
     public func updateServerUrl(_ url: String) {
@@ -164,12 +189,15 @@ public final class WebSocketClient: NSObject, WebSocketClientProtocol, @unchecke
                 switch wsMessage {
                 case .string(let text):
                     if let data = text.data(using: .utf8) {
+                        // Track event_id for reconnect replay
+                        self.trackEventId(from: data)
                         let parsed = MessageParser.parse(data)
                         if let serverMessage = parsed {
                             self.onMessageReceived?(serverMessage)
                         }
                     }
                 case .data(let data):
+                    self.trackEventId(from: data)
                     if let serverMessage = MessageParser.parse(data) {
                         self.onMessageReceived?(serverMessage)
                     }
@@ -184,6 +212,14 @@ public final class WebSocketClient: NSObject, WebSocketClientProtocol, @unchecke
                 self.handleDisconnection()
             }
         }
+    }
+
+    private func trackEventId(from data: Data) {
+        // Best-effort extraction of event_id and session_id from raw JSON
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let eventId = json["event_id"] as? Int,
+              let sessionId = json["session_id"] as? String else { return }
+        updateLastEventId(sessionId, eventId: eventId)
     }
 
     private func handleDisconnection() {
@@ -238,8 +274,12 @@ extension WebSocketClient: URLSessionWebSocketDelegate {
         print("[WebSocketClient] Connected")
         lock.lock()
         reconnectAttempts = 0
+        let eventIds = lastEventIds
         lock.unlock()
         setConnectionState(.connected)
+
+        // Notify ViewModel to send reconnect messages and flush offline queue
+        onReconnected?(eventIds)
     }
 
     public func urlSession(

@@ -7,11 +7,14 @@ final class MockWebSocketClient: WebSocketClientProtocol, @unchecked Sendable {
     var connectionState: ConnectionState = .disconnected
     var onConnectionStateChanged: (@Sendable (ConnectionState) -> Void)?
     var onMessageReceived: (@Sendable (ServerMessage) -> Void)?
+    var onReconnected: (@Sendable ([String: Int]) -> Void)?
 
     var connectCalled = false
     var disconnectCalled = false
     var sentMessages: [ClientMessage] = []
+    var sentRawMessages: [String] = []
     var lastUrl: String?
+    var lastEventIds: [String: Int] = [:]
 
     func connect() {
         connectCalled = true
@@ -29,8 +32,23 @@ final class MockWebSocketClient: WebSocketClientProtocol, @unchecked Sendable {
         sentMessages.append(message)
     }
 
+    func sendRaw(_ jsonString: String) {
+        sentRawMessages.append(jsonString)
+    }
+
     func updateServerUrl(_ url: String) {
         lastUrl = url
+    }
+
+    func updateLastEventId(_ sessionId: String, eventId: Int) {
+        lastEventIds[sessionId] = eventId
+    }
+
+    func sendReconnect(tabSessionId: String, lastEventId: Int) {
+        let msg = """
+        {"type":"reconnect","session_id":"\(tabSessionId)","last_event_id":\(lastEventId)}
+        """
+        sentRawMessages.append(msg)
     }
 
     /// Simulate receiving a server message.
