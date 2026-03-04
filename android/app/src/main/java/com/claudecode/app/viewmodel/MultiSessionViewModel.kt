@@ -75,6 +75,9 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
             if (saved.isNotEmpty()) {
                 _sessions.value = saved
                 _activeSessionId.value = saved.first().id
+            } else {
+                // Persist the initial default session so FK constraints work
+                repository.saveSession(_sessions.value.first())
             }
         }
     }
@@ -87,6 +90,11 @@ class MultiSessionViewModel(application: Application) : AndroidViewModel(applica
 
     private fun persistMessage(sessionId: String, message: ChatMessage) {
         viewModelScope.launch(Dispatchers.IO) {
+            // Ensure session exists in DB before inserting message (FK constraint)
+            val session = _sessions.value.find { it.id == sessionId }
+            if (session != null) {
+                repository.saveSession(session)
+            }
             repository.saveMessage(sessionId, message)
         }
     }

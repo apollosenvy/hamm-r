@@ -6,6 +6,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -28,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
@@ -35,7 +41,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,7 +94,6 @@ fun ChatScreen(
     val activeSessionId by viewModel.activeSessionId.collectAsState()
     val connectionState by viewModel.connectionState.collectAsState()
 
-    // Get the active session's data
     val activeSession = sessions.find { it.id == activeSessionId }
     val messages = activeSession?.messages ?: emptyList()
     val isLoading = activeSession?.isLoading ?: false
@@ -96,7 +105,6 @@ fun ChatScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showAttachmentChooser by remember { mutableStateOf(false) }
 
-    // File picker for images and documents
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
@@ -116,7 +124,6 @@ fun ChatScreen(
         }
     }
 
-    // Photo picker for images
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris: List<Uri> ->
@@ -143,7 +150,7 @@ fun ChatScreen(
         }
     }
 
-    // Show approval dialog if there's a pending request
+    // Approval dialog
     pendingApproval?.let { request ->
         ApprovalDialog(
             request = request,
@@ -152,12 +159,23 @@ fun ChatScreen(
         )
     }
 
-    // Attachment type chooser dialog
+    // Attachment chooser
     if (showAttachmentChooser) {
         AlertDialog(
             onDismissRequest = { showAttachmentChooser = false },
-            title = { Text(stringResource(R.string.attach_title)) },
-            text = { Text(stringResource(R.string.attach_prompt)) },
+            containerColor = TerminalColors.SurfaceVariant,
+            title = {
+                Text(
+                    stringResource(R.string.attach_title),
+                    color = TerminalColors.OnSurface
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.attach_prompt),
+                    color = TerminalColors.OnSurfaceDim
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showAttachmentChooser = false
@@ -165,7 +183,10 @@ fun ChatScreen(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                     )
                 }) {
-                    Text(stringResource(R.string.attach_photos))
+                    Text(
+                        stringResource(R.string.attach_photos),
+                        color = TerminalColors.Primary
+                    )
                 }
             },
             dismissButton = {
@@ -173,11 +194,16 @@ fun ChatScreen(
                     showAttachmentChooser = false
                     filePicker.launch(arrayOf("*/*"))
                 }) {
-                    Text(stringResource(R.string.attach_files))
+                    Text(
+                        stringResource(R.string.attach_files),
+                        color = TerminalColors.Ember
+                    )
                 }
             }
         )
     }
+
+    val dividerColor = TerminalColors.Divider
 
     Scaffold(
         topBar = {
@@ -186,9 +212,11 @@ fun ChatScreen(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = stringResource(R.string.chat_title),
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
+                                text = "HEPH",
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 18.sp,
+                                letterSpacing = 2.sp
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             ConnectionIndicator(state = connectionState)
@@ -207,7 +235,7 @@ fun ChatScreen(
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = stringResource(R.string.chat_reconnect),
-                                    tint = TerminalColors.Secondary
+                                    tint = TerminalColors.Ember
                                 )
                             }
                         }
@@ -216,7 +244,7 @@ fun ChatScreen(
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = stringResource(R.string.chat_menu),
-                                tint = TerminalColors.OnSurface
+                                tint = TerminalColors.OnSurfaceDim
                             )
                         }
 
@@ -254,14 +282,25 @@ fun ChatScreen(
                     }
                 )
 
-                // Session tabs
-                SessionTabBar(
-                    sessions = sessions,
-                    activeSessionId = activeSessionId,
-                    onSelectSession = { viewModel.switchToSession(it) },
-                    onCloseSession = { viewModel.closeSession(it) },
-                    onNewSession = { viewModel.createSession() }
-                )
+                // Session tabs with bottom divider
+                Box(
+                    modifier = Modifier.drawBehind {
+                        drawLine(
+                            color = dividerColor,
+                            start = Offset(0f, size.height),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = 1f
+                        )
+                    }
+                ) {
+                    SessionTabBar(
+                        sessions = sessions,
+                        activeSessionId = activeSessionId,
+                        onSelectSession = { viewModel.switchToSession(it) },
+                        onCloseSession = { viewModel.closeSession(it) },
+                        onNewSession = { viewModel.createSession() }
+                    )
+                }
             }
         },
         bottomBar = {
@@ -281,7 +320,7 @@ fun ChatScreen(
         AnimatedContent(
             targetState = messages.isEmpty(),
             transitionSpec = {
-                fadeIn() togetherWith fadeOut()
+                fadeIn(tween(200)) togetherWith fadeOut(tween(150))
             },
             label = "chat_content"
         ) { isEmpty ->
@@ -304,38 +343,14 @@ fun ChatScreen(
                         MessageBubble(message = message)
                     }
 
-                    // Active tasks indicator at bottom
+                    // Active tasks indicator
                     if (activeTasks.isNotEmpty()) {
                         item {
                             ActiveTasksIndicator(tasks = activeTasks)
                         }
                     } else if (isLoading) {
                         item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                                    .semantics {
-                                        liveRegion = LiveRegionMode.Polite
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        color = TerminalColors.Primary,
-                                        strokeWidth = 2.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.chat_thinking),
-                                        color = TerminalColors.OnSurface.copy(alpha = 0.6f),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
+                            ThinkingIndicator()
                         }
                     }
                 }
@@ -347,9 +362,9 @@ fun ChatScreen(
 @Composable
 private fun ConnectionIndicator(state: ConnectionState) {
     val color = when (state) {
-        ConnectionState.CONNECTED -> TerminalColors.Primary
+        ConnectionState.CONNECTED -> TerminalColors.Success
         ConnectionState.CONNECTING -> TerminalColors.Warning
-        ConnectionState.DISCONNECTED -> TerminalColors.OnSurface.copy(alpha = 0.3f)
+        ConnectionState.DISCONNECTED -> TerminalColors.OnSurfaceDim.copy(alpha = 0.3f)
         ConnectionState.ERROR -> TerminalColors.Error
     }
 
@@ -361,6 +376,20 @@ private fun ConnectionIndicator(state: ConnectionState) {
     }
     val text = stringResource(textResId)
 
+    // Pulse animation for connecting state
+    val infiniteTransition = rememberInfiniteTransition(label = "conn_pulse")
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "conn_dot_pulse"
+    )
+
+    val dotAlpha = if (state == ConnectionState.CONNECTING) pulse else 1f
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.semantics {
@@ -370,15 +399,18 @@ private fun ConnectionIndicator(state: ConnectionState) {
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(7.dp)
+                .alpha(dotAlpha)
                 .background(color, CircleShape)
         )
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Text(
-            text = text,
-            color = color,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace
+            text = text.uppercase(),
+            color = color.copy(alpha = 0.8f),
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp
         )
     }
 }
@@ -388,47 +420,125 @@ private fun EmptyState(
     connectionState: ConnectionState,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    // Pulsing cursor
+    val infiniteTransition = rememberInfiniteTransition(label = "cursor_blink")
+    val cursorAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cursor_alpha"
+    )
+
+    Box(
+        modifier = modifier.background(
+            Brush.radialGradient(
+                colors = listOf(
+                    TerminalColors.Primary.copy(alpha = 0.04f),
+                    Color.Transparent,
+                ),
+                radius = 500f
+            )
+        ),
+        contentAlignment = Alignment.Center
     ) {
-        if (connectionState == ConnectionState.DISCONNECTED ||
-            connectionState == ConnectionState.ERROR) {
-            Icon(
-                imageVector = Icons.Default.CloudOff,
-                contentDescription = stringResource(R.string.empty_not_connected),
-                modifier = Modifier.size(64.dp),
-                tint = TerminalColors.OnSurface.copy(alpha = 0.3f)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (connectionState == ConnectionState.DISCONNECTED ||
+                connectionState == ConnectionState.ERROR
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CloudOff,
+                    contentDescription = stringResource(R.string.empty_not_connected),
+                    modifier = Modifier.size(48.dp),
+                    tint = TerminalColors.OnSurfaceDim.copy(alpha = 0.2f)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.empty_not_connected),
+                    color = TerminalColors.OnSurfaceDim.copy(alpha = 0.5f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.empty_server_hint),
+                    color = TerminalColors.OnSurfaceDim.copy(alpha = 0.3f),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    fontFamily = FontFamily.Monospace
+                )
+            } else {
+                // Pulsing forge cursor
+                Text(
+                    text = ">_",
+                    color = TerminalColors.Primary.copy(alpha = cursorAlpha),
+                    fontSize = 56.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = stringResource(R.string.empty_ask_claude),
+                    color = TerminalColors.OnSurfaceDim.copy(alpha = 0.4f),
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThinkingIndicator() {
+    val infiniteTransition = rememberInfiniteTransition(label = "thinking")
+    val dot1 by infiniteTransition.animateFloat(
+        initialValue = 0.2f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(600, delayMillis = 0), RepeatMode.Reverse),
+        label = "dot1"
+    )
+    val dot2 by infiniteTransition.animateFloat(
+        initialValue = 0.2f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(600, delayMillis = 200), RepeatMode.Reverse),
+        label = "dot2"
+    )
+    val dot3 by infiniteTransition.animateFloat(
+        initialValue = 0.2f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(600, delayMillis = 400), RepeatMode.Reverse),
+        label = "dot3"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 8.dp, bottom = 8.dp)
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(dot1, dot2, dot3).forEach { alpha ->
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .alpha(alpha)
+                        .background(TerminalColors.Primary, CircleShape)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = stringResource(R.string.empty_not_connected),
-                color = TerminalColors.OnSurface.copy(alpha = 0.6f),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.empty_server_hint),
-                color = TerminalColors.OnSurface.copy(alpha = 0.4f),
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
+                text = stringResource(R.string.chat_thinking),
+                color = TerminalColors.OnSurfaceDim.copy(alpha = 0.4f),
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.empty_cursor),
-                color = TerminalColors.Primary,
-                fontSize = 48.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.empty_ask_claude),
-                color = TerminalColors.OnSurface.copy(alpha = 0.6f),
-                fontSize = 16.sp
             )
         }
     }
@@ -439,10 +549,10 @@ private fun ActiveTasksIndicator(tasks: List<ActiveTask>) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .background(
                 color = TerminalColors.SurfaceVariant,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(8.dp)
             )
             .padding(12.dp)
     ) {
@@ -450,30 +560,42 @@ private fun ActiveTasksIndicator(tasks: List<ActiveTask>) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = 3.dp)
                     .semantics {
                         contentDescription = "${task.tool}: ${task.description}"
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    color = TerminalColors.Primary,
-                    strokeWidth = 2.dp
+                // Pulsing amber dot instead of spinner
+                val infiniteTransition = rememberInfiniteTransition(label = "task_${task.toolId}")
+                val taskPulse by infiniteTransition.animateFloat(
+                    initialValue = 0.3f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(700),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "task_pulse"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .alpha(taskPulse)
+                        .background(TerminalColors.Primary, CircleShape)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = task.tool,
-                        color = TerminalColors.Primary,
-                        fontSize = 13.sp,
+                        color = TerminalColors.Ember,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     if (task.description.isNotEmpty()) {
                         Text(
                             text = task.description,
-                            color = TerminalColors.OnSurface.copy(alpha = 0.7f),
+                            color = TerminalColors.OnSurfaceDim,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,

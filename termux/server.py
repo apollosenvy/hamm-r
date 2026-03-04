@@ -260,15 +260,17 @@ class ClaudeBridge:
         # Build command with appropriate permission mode
         cmd = [
             CLAUDE_EXECUTABLE,
+            "--print",
             "--output-format", "stream-json",
             "--input-format", "stream-json",
+            "--include-partial-messages",
             "--verbose",
         ]
 
         if skip_permissions:
             cmd.append("--dangerously-skip-permissions")
         else:
-            cmd.extend(["--permission-mode", "delegate"])
+            cmd.extend(["--permission-mode", "default"])
 
         cmd.extend([
             "--system-prompt", "The user is operating remotely via SSH from a phone using a mobile app. Keep responses concise and mobile-friendly.",
@@ -290,12 +292,18 @@ class ClaudeBridge:
         logger.info(f"Executing: {' '.join(cmd)}")
 
         try:
+            # Clear CLAUDECODE env var so CLI doesn't refuse to run
+            # as a "nested session" when server itself runs under Claude
+            env = os.environ.copy()
+            env.pop("CLAUDECODE", None)
+
             self.session.process = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 stdin=asyncio.subprocess.PIPE,
                 cwd=os.path.expanduser("~"),
+                env=env,
             )
 
             # Send the prompt via stdin as JSON
@@ -488,8 +496,15 @@ class ClaudeBridge:
             content = message.get("content", [])
             for block in content:
                 if block.get("type") == "tool_result":
-                    result_content = block.get("content", "")
+                    raw_content = block.get("content", "")
                     tool_use_id = block.get("tool_use_id", "")
+                    # content can be a string or a list of content blocks
+                    if isinstance(raw_content, list):
+                        result_content = " ".join(
+                            b.get("text", "") for b in raw_content if isinstance(b, dict)
+                        )
+                    else:
+                        result_content = str(raw_content)
                     if "requires approval" in result_content.lower():
                         logger.info(f"Approval required for tool {tool_use_id}")
                         if tool_use_id in self.session.pending_approvals:

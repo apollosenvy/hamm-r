@@ -1,5 +1,11 @@
 package com.claudecode.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,7 +31,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -66,141 +75,185 @@ fun InputBar(
     modifier: Modifier = Modifier
 ) {
     var text by remember { mutableStateOf("") }
+    val canSend = text.isNotBlank() || pendingAttachments.isNotEmpty()
 
-    Surface(
+    // Pulsing stop button when loading
+    val infiniteTransition = rememberInfiniteTransition(label = "loading_pulse")
+    val stopPulse by infiniteTransition.animateFloat(
+        initialValue = 0.7f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "stop_pulse"
+    )
+
+    val borderColor by animateColorAsState(
+        targetValue = if (canSend && !isLoading) TerminalColors.Primary.copy(alpha = 0.5f) else Color.Transparent,
+        animationSpec = tween(300),
+        label = "border_glow"
+    )
+
+    // Top divider line
+    val dividerColor = TerminalColors.Divider
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .imePadding(),
-        color = TerminalColors.Surface,
-        shadowElevation = 8.dp
-    ) {
-        Column {
-            // Show pending attachments
-            if (pendingAttachments.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    pendingAttachments.forEach { attachment ->
-                        AttachmentChip(
-                            attachment = attachment,
-                            onRemove = { onRemoveAttachment(attachment) }
-                        )
-                    }
-                }
+            .drawBehind {
+                drawLine(
+                    color = dividerColor,
+                    start = Offset.Zero,
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 1f
+                )
             }
-
+            .background(TerminalColors.Surface)
+            .imePadding()
+    ) {
+        // Pending attachments
+        if (pendingAttachments.isNotEmpty()) {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Attach button
+                pendingAttachments.forEach { attachment ->
+                    AttachmentChip(
+                        attachment = attachment,
+                        onRemove = { onRemoveAttachment(attachment) }
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            // Attach button
+            IconButton(
+                onClick = onAttachFile,
+                enabled = !isLoading,
+                modifier = Modifier.size(42.dp),
+                colors = IconButtonDefaults.iconButtonColors(
+                    contentColor = TerminalColors.OnSurfaceDim
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AttachFile,
+                    contentDescription = stringResource(R.string.chat_attach_file),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp, max = 120.dp),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.chat_message_placeholder),
+                        color = TerminalColors.OnSurfaceDim.copy(alpha = 0.5f),
+                        fontSize = 14.sp
+                    )
+                },
+                enabled = !isLoading,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TerminalColors.OnSurface,
+                    unfocusedTextColor = TerminalColors.OnSurface,
+                    disabledTextColor = TerminalColors.OnSurface.copy(alpha = 0.4f),
+                    focusedContainerColor = TerminalColors.SurfaceVariant,
+                    unfocusedContainerColor = TerminalColors.SurfaceVariant,
+                    disabledContainerColor = TerminalColors.SurfaceVariant.copy(alpha = 0.5f),
+                    cursorColor = TerminalColors.Primary,
+                    focusedBorderColor = borderColor,
+                    unfocusedBorderColor = Color.Transparent,
+                    disabledBorderColor = Color.Transparent
+                ),
+                shape = RoundedCornerShape(22.dp),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Send
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        if (canSend && !isLoading) {
+                            onSend(text)
+                            text = ""
+                        }
+                    }
+                ),
+                maxLines = 5
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            if (isLoading) {
+                // Pulsing stop button
                 IconButton(
-                    onClick = onAttachFile,
-                    enabled = !isLoading,
-                    modifier = Modifier.size(48.dp),
+                    onClick = onCancel,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(
+                            TerminalColors.Error.copy(alpha = stopPulse),
+                            CircleShape
+                        ),
                     colors = IconButtonDefaults.iconButtonColors(
-                        contentColor = TerminalColors.Secondary
+                        contentColor = Color.White
                     )
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AttachFile,
-                        contentDescription = stringResource(R.string.chat_attach_file),
-                        modifier = Modifier.size(24.dp)
+                        imageVector = Icons.Default.Stop,
+                        contentDescription = stringResource(R.string.chat_cancel),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp, max = 120.dp),
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.chat_message_placeholder),
-                            color = TerminalColors.OnSurface.copy(alpha = 0.5f)
-                        )
-                    },
-                    enabled = !isLoading,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = TerminalColors.OnSurface,
-                        unfocusedTextColor = TerminalColors.OnSurface,
-                        disabledTextColor = TerminalColors.OnSurface.copy(alpha = 0.5f),
-                        focusedContainerColor = TerminalColors.SurfaceVariant,
-                        unfocusedContainerColor = TerminalColors.SurfaceVariant,
-                        disabledContainerColor = TerminalColors.SurfaceVariant.copy(alpha = 0.5f),
-                        cursorColor = TerminalColors.Primary,
-                        focusedBorderColor = TerminalColors.Primary,
-                        unfocusedBorderColor = Color.Transparent,
-                        disabledBorderColor = Color.Transparent
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Send
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            if ((text.isNotBlank() || pendingAttachments.isNotEmpty()) && !isLoading) {
-                                onSend(text)
-                                text = ""
-                            }
+            } else {
+                // Send button with glow when active
+                IconButton(
+                    onClick = {
+                        if (canSend) {
+                            onSend(text)
+                            text = ""
                         }
-                    ),
-                    maxLines = 5
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                if (isLoading) {
-                    IconButton(
-                        onClick = onCancel,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .background(TerminalColors.Error, CircleShape),
-                        colors = IconButtonDefaults.iconButtonColors(
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Stop,
-                            contentDescription = stringResource(R.string.chat_cancel),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                } else {
-                    val canSend = text.isNotBlank() || pendingAttachments.isNotEmpty()
-                    IconButton(
-                        onClick = {
+                    },
+                    modifier = Modifier
+                        .size(42.dp)
+                        .then(
                             if (canSend) {
-                                onSend(text)
-                                text = ""
+                                Modifier.background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            TerminalColors.PrimaryGlow,
+                                            TerminalColors.Primary,
+                                        )
+                                    ),
+                                    CircleShape
+                                )
+                            } else {
+                                Modifier.background(
+                                    TerminalColors.SurfaceVariant,
+                                    CircleShape
+                                )
                             }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .background(
-                                if (canSend) TerminalColors.Primary else TerminalColors.SurfaceVariant,
-                                CircleShape
-                            ),
-                        enabled = canSend,
-                        colors = IconButtonDefaults.iconButtonColors(
-                            contentColor = if (canSend) TerminalColors.OnPrimary else TerminalColors.OnSurface.copy(alpha = 0.3f)
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Send,
-                            contentDescription = stringResource(R.string.chat_send),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                        ),
+                    enabled = canSend,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = if (canSend) TerminalColors.OnPrimary else TerminalColors.OnSurfaceDim.copy(alpha = 0.3f),
+                        disabledContentColor = TerminalColors.OnSurfaceDim.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.chat_send),
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }
@@ -216,26 +269,27 @@ private fun AttachmentChip(
 
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .semantics {
                 contentDescription = attachment.filename
             },
-        color = TerminalColors.SurfaceVariant
+        color = TerminalColors.SurfaceBright
     ) {
         Row(
-            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = if (isImage) Icons.Default.Image else Icons.Default.InsertDriveFile,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = TerminalColors.Secondary
+                modifier = Modifier.size(14.dp),
+                tint = TerminalColors.Ember
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = attachment.filename,
                 fontSize = 12.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 color = TerminalColors.OnSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -244,17 +298,17 @@ private fun AttachmentChip(
             Spacer(modifier = Modifier.width(4.dp))
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onRemove)
-                    .background(TerminalColors.OnSurface.copy(alpha = 0.1f)),
+                    .background(TerminalColors.OnSurface.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.chat_remove_attachment),
-                    modifier = Modifier.size(12.dp),
-                    tint = TerminalColors.OnSurface.copy(alpha = 0.7f)
+                    modifier = Modifier.size(10.dp),
+                    tint = TerminalColors.OnSurfaceDim
                 )
             }
         }
