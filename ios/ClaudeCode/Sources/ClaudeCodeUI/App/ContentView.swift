@@ -43,7 +43,7 @@ struct ContentView: View {
 
                     ToolbarItem(placement: .topBarLeading) {
                         HStack(spacing: 8) {
-                            Text("Claude Code")
+                            Text("HAMM-R")
                                 .font(Typography.mono(size: 17, weight: .bold))
                                 .foregroundColor(TerminalColors.primary)
                             ConnectionIndicator(state: viewModel.connectionState)

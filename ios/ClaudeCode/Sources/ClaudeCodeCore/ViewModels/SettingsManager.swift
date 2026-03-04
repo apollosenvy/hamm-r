@@ -30,7 +30,7 @@ public final class SettingsManager: SettingsStore, ObservableObject, @unchecked 
         static let skipPermissions = "claude_skip_permissions"
     }
 
-    private static let defaultHost = "aegis.stonecat-macaroni.ts.net"
+    private static let defaultHost = "your-server.example.com"
     private static let defaultPort = 8765
 
     public init(defaults: UserDefaults = .standard) {
