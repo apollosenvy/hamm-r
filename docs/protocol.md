@@ -152,11 +152,37 @@ Cancel the running Claude CLI subprocess for a session.
 
 The server sends SIGTERM to the subprocess, waits 0.5 seconds, then SIGKILL if still running.
 
+### `reconnect`
+
+Request replay of missed events after a connection drop. The server replays buffered events with `event_id` greater than the client's `last_event_id`.
+
+```json
+{
+  "type": "reconnect",
+  "session_id": "uuid-of-tab",
+  "last_event_id": 42
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `type` | string | yes | Must be `"reconnect"` |
+| `session_id` | string | no | Tab session ID to replay events for. Defaults to `"__default__"`. |
+| `last_event_id` | integer | no | Highest `event_id` the client received. Server replays all buffered events after this ID. Defaults to `0` (replay everything in buffer). |
+
+**Response:** The server sends `replay_start`, then all buffered events with `event_id > last_event_id`, then `replay_end`. If the session no longer exists, the server sends `session_expired`.
+
 ---
 
 ## Server to Client Messages
 
 All server-to-client messages include a `session_id` field set by the server to match the tab session ID of the originating request.
+
+### Event IDs
+
+All server-to-client events include an `event_id` field -- a monotonically increasing integer scoped to the `ClaudeBridge` session. Clients should track the highest `event_id` received per session to support reconnection replay.
+
+The server maintains a replay buffer of the last 200 events per session. On reconnection, clients send a `reconnect` message with their `last_event_id`, and the server replays any buffered events with a higher `event_id`.
 
 ### `message`
 
@@ -307,6 +333,58 @@ Status update for a tool execution. Used to show activity indicators in the clie
 | `tool` | string | Tool name (present on `"running"` status) |
 | `description` | string | Human-readable description (present on `"running"` status) |
 
+### `replay_start`
+
+Signals the beginning of an event replay sequence in response to a `reconnect` message.
+
+```json
+{
+  "type": "replay_start",
+  "session_id": "uuid-of-tab",
+  "partial": false
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"replay_start"` |
+| `session_id` | string | Tab session ID |
+| `partial` | boolean | `true` if the client's `last_event_id` is older than the replay buffer (some events are permanently lost). `false` if the replay covers the full gap. |
+
+### `replay_end`
+
+Signals the end of an event replay sequence.
+
+```json
+{
+  "type": "replay_end",
+  "session_id": "uuid-of-tab"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"replay_end"` |
+| `session_id` | string | Tab session ID |
+
+### `session_expired`
+
+Sent in response to a `reconnect` message when the requested session no longer exists on the server (e.g., the server was restarted).
+
+```json
+{
+  "type": "session_expired",
+  "session_id": "uuid-of-tab"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `type` | string | `"session_expired"` |
+| `session_id` | string | Tab session ID that no longer exists |
+
+The client should clear the `claude_session_id` for this session so the next prompt starts a fresh CLI subprocess.
+
 ---
 
 ## Session Routing
@@ -378,6 +456,27 @@ Client                          Server
   |<-- complete (session_id=B) ---|
   |<-- delta (session_id=A) ------|
   |<-- complete (session_id=A) ---|
+  |                               |
+```
+
+### Reconnection with Replay
+
+```
+Client                          Server
+  |                               |
+  |  [connection drops]           |
+  |                               |
+  |=== reconnect (new TCP) ======>|
+  |                               |
+  |--- reconnect (A, eid=42) --->|
+  |<-- replay_start (A) ---------|
+  |<-- delta (A, eid=43) --------|  [missed events replayed]
+  |<-- message (A, eid=44) ------|
+  |<-- replay_end (A) ----------|
+  |                               |
+  |--- prompt (queued msg) ----->|  [offline queue flushed]
+  |<-- delta -------------------|
+  |<-- complete ----------------|
   |                               |
 ```
 
