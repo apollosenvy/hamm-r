@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App -->
-    <string name="app_name">Claude Code</string>
+    <string name="app_name">HAMM-R</string>
 
     <!-- Connection States -->
     <string name="connection_connected">Conectado</string>
@@ -10,7 +10,7 @@
     <string name="connection_error">Error</string>
 
     <!-- Chat Screen -->
-    <string name="chat_title">Claude Code</string>
+    <string name="chat_title">HAMM-R</string>
     <string name="chat_reconnect">Reconectar</string>
     <string name="chat_menu">Menú</string>
     <string name="chat_settings">Configuración</string>

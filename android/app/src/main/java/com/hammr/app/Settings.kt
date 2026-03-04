@@ -20,7 +20,7 @@ object Settings {
     private const val KEY_USE_WSS = "use_wss"
     private const val KEY_AUTH_TOKEN = "auth_token"
 
-    private const val DEFAULT_HOST = "aegis.stonecat-macaroni.ts.net"
+    private const val DEFAULT_HOST = "your-server.example.com"
     private const val DEFAULT_PORT = 8765
 
     private lateinit var prefs: SharedPreferences
