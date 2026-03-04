@@ -59,6 +59,7 @@ VALID_MESSAGE_TYPES = {
     "approval_response": ["request_id"],
     "cancel": [],
     "reconnect": [],  # session_id and last_event_id extracted from data
+    "input_response": ["session_id"],
 }
 
 
@@ -156,6 +157,7 @@ class ClaudeBridge:
         self.last_output_time: float = 0.0
         self.event_counter: int = 0
         self.replay_buffer: deque = deque(maxlen=200)
+        self.pending_input_request: Optional[dict] = None
 
     def _ensure_temp_dir(self) -> Path:
         """Create or return the session's temp directory for attachments."""
@@ -538,6 +540,21 @@ class ClaudeBridge:
         tool_input = tool_block.get("input", {})
         tool_id = tool_block.get("id", "")
 
+        # Intercept AskUserQuestion and forward to mobile app as input_request
+        if tool_name == "AskUserQuestion":
+            questions = tool_input.get("questions", [])
+            logger.info(f"AskUserQuestion intercepted: {len(questions)} question(s)")
+            await self.send({
+                "type": "input_request",
+                "tool_use_id": tool_id,
+                "questions": questions
+            })
+            self.pending_input_request = {
+                "tool_use_id": tool_id,
+                "questions": questions
+            }
+            return
+
         description = self._get_tool_description(tool_name, tool_input)
         logger.info(f"Tool use: {tool_name} - {description}")
 
@@ -896,6 +913,29 @@ async def handle_client(websocket, auth_token: Optional[str] = None, max_session
 
             elif msg_type == "cancel":
                 await manager.cancel_session(tab_session_id)
+
+            elif msg_type == "input_response":
+                answers = data.get("answers", {})
+                bridge = manager.bridges.get(tab_session_id)
+                if bridge and bridge.pending_input_request:
+                    # Format the answers as a readable string
+                    answer_parts = []
+                    for question, answer in answers.items():
+                        answer_parts.append(f"{answer}")
+                    answer_text = "The user answered: " + "; ".join(answer_parts)
+
+                    # Send as a follow-up user message to the CLI
+                    await bridge._send_to_claude({
+                        "type": "user",
+                        "message": {
+                            "role": "user",
+                            "content": answer_text
+                        }
+                    })
+                    logger.info(f"Forwarded input_response to CLI: {answer_text}")
+                    bridge.pending_input_request = None
+                else:
+                    logger.warning(f"input_response for session {tab_session_id} but no pending request")
 
             elif msg_type == "reconnect":
                 last_event_id = data.get("last_event_id", 0)
