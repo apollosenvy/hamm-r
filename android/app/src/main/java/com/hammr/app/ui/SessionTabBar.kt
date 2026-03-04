@@ -1,4 +1,4 @@
-package com.claudecode.app.ui
+package com.hammr.app.ui
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,11 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.claudecode.app.R
-import com.claudecode.app.model.MAX_SESSIONS
-import com.claudecode.app.model.Session
-import com.claudecode.app.ui.theme.ForgeBrushes
-import com.claudecode.app.ui.theme.TerminalColors
+import com.hammr.app.R
+import com.hammr.app.model.MAX_SESSIONS
+import com.hammr.app.model.Session
+import com.hammr.app.ui.theme.ForgeBrushes
+import com.hammr.app.ui.theme.TerminalColors
 
 @Composable
 fun SessionTabBar(

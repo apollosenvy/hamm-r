@@ -1,4 +1,4 @@
-package com.claudecode.app.ui
+package com.hammr.app.ui
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -77,11 +77,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.claudecode.app.R
-import com.claudecode.app.model.ActiveTask
-import com.claudecode.app.model.ConnectionState
-import com.claudecode.app.ui.theme.TerminalColors
-import com.claudecode.app.viewmodel.MultiSessionViewModel
+import com.hammr.app.R
+import com.hammr.app.model.ActiveTask
+import com.hammr.app.model.ConnectionState
+import com.hammr.app.ui.theme.TerminalColors
+import com.hammr.app.viewmodel.MultiSessionViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

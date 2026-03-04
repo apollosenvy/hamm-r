@@ -1,4 +1,4 @@
-package com.claudecode.app.data
+package com.hammr.app.data
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow

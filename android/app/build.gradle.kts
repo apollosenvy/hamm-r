@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.claudecode.app"
+    namespace = "com.hammr.app"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.claudecode.app"
+        applicationId = "com.hammr.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

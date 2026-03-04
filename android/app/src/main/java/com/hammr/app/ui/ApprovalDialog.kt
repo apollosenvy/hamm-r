@@ -1,4 +1,4 @@
-package com.claudecode.app.ui
+package com.hammr.app.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -51,9 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
-import com.claudecode.app.R
-import com.claudecode.app.model.ApprovalRequest
-import com.claudecode.app.ui.theme.TerminalColors
+import com.hammr.app.R
+import com.hammr.app.model.ApprovalRequest
+import com.hammr.app.ui.theme.TerminalColors
 import kotlinx.coroutines.delay
 
 private const val APPROVAL_TIMEOUT_SECONDS = 55

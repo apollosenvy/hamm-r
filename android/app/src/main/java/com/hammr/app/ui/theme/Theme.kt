@@ -1,4 +1,4 @@
-package com.claudecode.app.ui.theme
+package com.hammr.app.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme

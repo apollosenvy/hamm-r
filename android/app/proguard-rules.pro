@@ -11,11 +11,11 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep,includedescriptorclasses class com.claudecode.app.model.**$$serializer { *; }
--keepclassmembers class com.claudecode.app.model.** {
+-keep,includedescriptorclasses class com.hammr.app.model.**$$serializer { *; }
+-keepclassmembers class com.hammr.app.model.** {
     *** Companion;
 }
--keepclasseswithmembers class com.claudecode.app.model.** {
+-keepclasseswithmembers class com.hammr.app.model.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

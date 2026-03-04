@@ -1,4 +1,4 @@
-package com.claudecode.app
+package com.hammr.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,10 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.claudecode.app.ui.ChatScreen
-import com.claudecode.app.ui.SettingsScreen
-import com.claudecode.app.ui.theme.ClaudeCodeTheme
-import com.claudecode.app.ui.theme.TerminalColors
+import com.hammr.app.ui.ChatScreen
+import com.hammr.app.ui.SettingsScreen
+import com.hammr.app.ui.theme.ClaudeCodeTheme
+import com.hammr.app.ui.theme.TerminalColors
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

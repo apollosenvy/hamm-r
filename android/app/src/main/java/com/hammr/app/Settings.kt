@@ -1,4 +1,4 @@
-package com.claudecode.app
+package com.hammr.app
 
 import android.content.Context
 import android.content.SharedPreferences

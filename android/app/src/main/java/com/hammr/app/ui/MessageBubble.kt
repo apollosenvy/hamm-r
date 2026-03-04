@@ -1,4 +1,4 @@
-package com.claudecode.app.ui
+package com.hammr.app.ui
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -47,11 +47,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.claudecode.app.R
-import com.claudecode.app.model.Attachment
-import com.claudecode.app.model.ChatMessage
-import com.claudecode.app.model.MessageRole
-import com.claudecode.app.ui.theme.TerminalColors
+import com.hammr.app.R
+import com.hammr.app.model.Attachment
+import com.hammr.app.model.ChatMessage
+import com.hammr.app.model.MessageRole
+import com.hammr.app.ui.theme.TerminalColors
 
 @Composable
 fun MessageBubble(

@@ -1,11 +1,11 @@
-package com.claudecode.app.network
+package com.hammr.app.network
 
 import android.util.Log
-import com.claudecode.app.Settings
-import com.claudecode.app.model.AttachmentData
-import com.claudecode.app.model.ClientMessage
-import com.claudecode.app.model.ConnectionState
-import com.claudecode.app.model.ServerMessage
+import com.hammr.app.Settings
+import com.hammr.app.model.AttachmentData
+import com.hammr.app.model.ClientMessage
+import com.hammr.app.model.ConnectionState
+import com.hammr.app.model.ServerMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

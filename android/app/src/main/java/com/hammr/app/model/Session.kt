@@ -1,4 +1,4 @@
-package com.claudecode.app.model
+package com.hammr.app.model
 
 import java.util.UUID
 

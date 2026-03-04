@@ -19,7 +19,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="Claude Code"
+            android:label="HAMM-R"
             android:theme="@style/Theme.ClaudeCode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

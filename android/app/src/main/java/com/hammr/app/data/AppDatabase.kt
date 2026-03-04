@@ -1,4 +1,4 @@
-package com.claudecode.app.data
+package com.hammr.app.data
 
 import android.content.Context
 import androidx.room.Database

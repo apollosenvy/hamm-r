@@ -1,8 +1,8 @@
-package com.claudecode.app.data
+package com.hammr.app.data
 
-import com.claudecode.app.model.ChatMessage
-import com.claudecode.app.model.MessageRole
-import com.claudecode.app.model.Session
+import com.hammr.app.model.ChatMessage
+import com.hammr.app.model.MessageRole
+import com.hammr.app.model.Session
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map

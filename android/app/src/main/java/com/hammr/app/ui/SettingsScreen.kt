@@ -1,4 +1,4 @@
-package com.claudecode.app.ui
+package com.hammr.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,9 +42,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.claudecode.app.R
-import com.claudecode.app.Settings
-import com.claudecode.app.ui.theme.TerminalColors
+import com.hammr.app.R
+import com.hammr.app.Settings
+import com.hammr.app.ui.theme.TerminalColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
