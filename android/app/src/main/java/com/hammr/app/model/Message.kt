@@ -166,6 +166,31 @@ sealed class ServerMessage {
         val tool: String? = null,
         val description: String? = null
     ) : ServerMessage()
+
+    @Serializable
+    @SerialName("replay_start")
+    data class ReplayStart(
+        val type: String = "replay_start",
+        @SerialName("session_id")
+        val sessionId: String? = null,
+        val partial: Boolean = false
+    ) : ServerMessage()
+
+    @Serializable
+    @SerialName("replay_end")
+    data class ReplayEnd(
+        val type: String = "replay_end",
+        @SerialName("session_id")
+        val sessionId: String? = null
+    ) : ServerMessage()
+
+    @Serializable
+    @SerialName("session_expired")
+    data class SessionExpired(
+        val type: String = "session_expired",
+        @SerialName("session_id")
+        val sessionId: String? = null
+    ) : ServerMessage()
 }
 
 /**

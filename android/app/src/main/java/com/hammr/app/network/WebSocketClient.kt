@@ -70,6 +70,12 @@ class WebSocketClient(
     // Queue messages while disconnected
     private val pendingMessages = mutableListOf<String>()
 
+    // Track highest event_id per session for reconnect replay
+    private val lastEventIds = mutableMapOf<String, Int>()
+
+    // Callback fired after WebSocket reconnects (so ViewModel can flush queue)
+    var onReconnected: ((Map<String, Int>) -> Unit)? = null
+
     fun connect() {
         if (_connectionState.value == ConnectionState.CONNECTING ||
             _connectionState.value == ConnectionState.CONNECTED) {
@@ -105,10 +111,22 @@ class WebSocketClient(
                     }
                     pendingMessages.clear()
                 }
+
+                // Notify ViewModel to send reconnect messages and flush offline queue
+                onReconnected?.invoke(lastEventIds.toMap())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 Log.v(TAG, "Received: $text")
+                // Track event_id for reconnect replay
+                try {
+                    val jsonElement = json.parseToJsonElement(text)
+                    val eventId = jsonElement.jsonObject["event_id"]?.jsonPrimitive?.content?.toIntOrNull()
+                    val sessionId = jsonElement.jsonObject["session_id"]?.jsonPrimitive?.content
+                    if (eventId != null && sessionId != null) {
+                        updateLastEventId(sessionId, eventId)
+                    }
+                } catch (_: Exception) { /* best-effort tracking */ }
                 scope.launch {
                     parseMessage(text)?.let { _messages.emit(it) }
                 }
@@ -149,6 +167,9 @@ class WebSocketClient(
                 "complete" -> json.decodeFromString<ServerMessage.Complete>(text)
                 "error" -> json.decodeFromString<ServerMessage.Error>(text)
                 "tool_status" -> json.decodeFromString<ServerMessage.ToolStatus>(text)
+                "replay_start" -> json.decodeFromString<ServerMessage.ReplayStart>(text)
+                "replay_end" -> json.decodeFromString<ServerMessage.ReplayEnd>(text)
+                "session_expired" -> json.decodeFromString<ServerMessage.SessionExpired>(text)
                 else -> {
                     Log.w(TAG, "Unknown message type: $type")
                     null
@@ -203,6 +224,15 @@ class WebSocketClient(
     fun sendCancel(tabSessionId: String) {
         val message = ClientMessage.Cancel(sessionId = tabSessionId)
         send(json.encodeToString(ClientMessage.Cancel.serializer(), message))
+    }
+
+    fun updateLastEventId(sessionId: String, eventId: Int) {
+        lastEventIds[sessionId] = eventId
+    }
+
+    fun sendReconnect(tabSessionId: String, lastEventId: Int) {
+        val msg = """{"type":"reconnect","session_id":"$tabSessionId","last_event_id":$lastEventId}"""
+        send(msg)
     }
 
     private fun send(text: String) {
