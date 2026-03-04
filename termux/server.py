@@ -236,7 +236,8 @@ class ClaudeBridge:
 
     async def handle_prompt(self, text: str, claude_session_id: Optional[str] = None,
                             attachments_data: Optional[list] = None,
-                            skip_permissions: bool = False):
+                            skip_permissions: bool = False,
+                            model: Optional[str] = None):
         """Execute Claude Code with the given prompt and optional attachments."""
         self.session.cancelled = False
         self.session.pending_approvals.clear()
@@ -275,6 +276,10 @@ class ClaudeBridge:
         cmd.extend([
             "--system-prompt", "The user is operating remotely via SSH from a phone using a mobile app. Keep responses concise and mobile-friendly.",
         ])
+
+        # Select model if specified
+        if model:
+            cmd.extend(["--model", model])
 
         # Resume session if provided (CLI session ID, not tab session ID)
         if claude_session_id:
@@ -856,6 +861,7 @@ async def handle_client(websocket, auth_token: Optional[str] = None, max_session
                 claude_session_id = data.get("claude_session_id")
                 attachments = data.get("attachments")
                 skip_permissions = data.get("skip_permissions", False)
+                model = data.get("model")
 
                 if text or attachments:
                     bridge = manager.get_or_create(tab_session_id)
@@ -872,7 +878,7 @@ async def handle_client(websocket, auth_token: Optional[str] = None, max_session
                                 pass
                     # Run prompt as independent task for this session
                     manager.tasks[tab_session_id] = asyncio.create_task(
-                        bridge.handle_prompt(text, claude_session_id, attachments, skip_permissions)
+                        bridge.handle_prompt(text, claude_session_id, attachments, skip_permissions, model)
                     )
 
             elif msg_type == "approval_response":
