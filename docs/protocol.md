@@ -107,6 +107,7 @@ Send a prompt to Claude Code. Spawns a new CLI subprocess (or resumes an existin
 | `text` | string | conditional | Prompt text. Required if `attachments` is absent or empty. |
 | `claude_session_id` | string | no | CLI session ID from a previous `complete` message. Passed as `--resume` to the CLI. |
 | `skip_permissions` | boolean | no | If `true`, CLI runs with `--dangerously-skip-permissions` instead of `--permission-mode delegate`. Default `false`. |
+| `model` | string | no | Model alias (`sonnet`, `opus`, `haiku`) or full model ID (e.g., `claude-sonnet-4-6`). Passed as `--model` to the CLI. If omitted, the CLI uses its default model. |
 | `attachments` | array | no | File attachments. Each entry has `filename`, `data` (base64), and `mime_type`. |
 
 **Rate limit:** 30 prompts per minute per session. If exceeded, the server responds with an `error` message containing the retry delay.

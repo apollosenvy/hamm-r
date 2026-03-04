@@ -64,7 +64,7 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
     @discardableResult
     public func createSession() -> Bool {
         guard sessions.count < maxSessions else { return false }
-        let newSession = Session()
+        let newSession = Session(modelName: settings.modelName)
         sessions.append(newSession)
         activeSessionId = newSession.id
         return true
@@ -103,6 +103,14 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
             s.pendingAttachments = []
             s.pendingApproval = nil
             s.activeTasks = []
+            return s
+        }
+    }
+
+    public func setSessionModel(_ sessionId: String, model: String) {
+        updateSession(sessionId) { session in
+            var s = session
+            s.modelName = model
             return s
         }
     }
@@ -152,14 +160,17 @@ public final class MultiSessionViewModel: ObservableObject, @unchecked Sendable 
             return AttachmentData(filename: att.filename, data: data, mimeType: att.mimeType)
         }
 
-        let claudeSessionId = sessions.first(where: { $0.id == sessionId })?.claudeSessionId
+        let currentSession = sessions.first(where: { $0.id == sessionId })
+        let claudeSessionId = currentSession?.claudeSessionId
+        let model = currentSession?.modelName ?? settings.modelName
 
         let prompt = ClientMessage.Prompt(
             sessionId: sessionId,
             text: trimmedText,
             claudeSessionId: claudeSessionId,
             attachments: attachmentData?.isEmpty == true ? nil : attachmentData,
-            skipPermissions: settings.skipPermissions
+            skipPermissions: settings.skipPermissions,
+            model: model
         )
 
         // Send auth if token is set

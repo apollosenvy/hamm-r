@@ -37,6 +37,7 @@ public struct Session: Identifiable, Sendable {
     public var pendingAttachments: [Attachment]
     public var pendingApproval: ApprovalRequest?
     public var activeTasks: [ActiveTask]
+    public var modelName: String?
     public let createdAt: Date
 
     public init(
@@ -50,6 +51,7 @@ public struct Session: Identifiable, Sendable {
         pendingAttachments: [Attachment] = [],
         pendingApproval: ApprovalRequest? = nil,
         activeTasks: [ActiveTask] = [],
+        modelName: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -62,6 +64,7 @@ public struct Session: Identifiable, Sendable {
         self.pendingAttachments = pendingAttachments
         self.pendingApproval = pendingApproval
         self.activeTasks = activeTasks
+        self.modelName = modelName
         self.createdAt = createdAt
     }
 

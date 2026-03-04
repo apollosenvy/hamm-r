@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var authToken: String = ""
     @State private var useWSS: Bool = false
     @State private var skipPermissions: Bool = false
+    @State private var selectedModel: String = "sonnet"
 
     var body: some View {
         List {
@@ -107,6 +108,28 @@ struct SettingsView: View {
                     .foregroundColor(TerminalColors.secondary)
             }
 
+            // Model
+            Section {
+                Picker("Default Model", selection: $selectedModel) {
+                    Text("Sonnet").tag("sonnet")
+                    Text("Opus").tag("opus")
+                    Text("Haiku").tag("haiku")
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(TerminalColors.surfaceVariant)
+                .onChange(of: selectedModel) { newValue in
+                    settings.modelName = newValue
+                }
+            } header: {
+                Text("Model")
+                    .font(Typography.mono(size: 12, weight: .bold))
+                    .foregroundColor(TerminalColors.secondary)
+            } footer: {
+                Text("Applied to new sessions. Override per-session from the chat screen.")
+                    .font(.system(size: 12))
+                    .foregroundColor(TerminalColors.onSurface.opacity(0.5))
+            }
+
             // Status
             Section {
                 HStack {
@@ -153,6 +176,7 @@ struct SettingsView: View {
             authToken = settings.authToken
             useWSS = settings.useWSS
             skipPermissions = settings.skipPermissions
+            selectedModel = settings.modelName
         }
     }
 }

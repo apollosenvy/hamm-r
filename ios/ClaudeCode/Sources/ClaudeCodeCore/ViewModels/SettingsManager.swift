@@ -9,6 +9,7 @@ public protocol SettingsStore: AnyObject, Sendable {
     var useWSS: Bool { get set }
     var authToken: String { get set }
     var skipPermissions: Bool { get set }
+    var modelName: String { get set }
 }
 
 // MARK: - UserDefaults Implementation
@@ -28,10 +29,12 @@ public final class SettingsManager: SettingsStore, ObservableObject, @unchecked 
         static let useWSS = "claude_use_wss"
         static let authToken = "claude_auth_token"
         static let skipPermissions = "claude_skip_permissions"
+        static let modelName = "claude_model_name"
     }
 
     private static let defaultHost = "your-server.example.com"
     private static let defaultPort = 8765
+    private static let defaultModel = "sonnet"
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -42,7 +45,8 @@ public final class SettingsManager: SettingsStore, ObservableObject, @unchecked 
             Keys.serverPort: Self.defaultPort,
             Keys.useWSS: false,
             Keys.authToken: "",
-            Keys.skipPermissions: false
+            Keys.skipPermissions: false,
+            Keys.modelName: Self.defaultModel
         ])
     }
 
@@ -114,6 +118,20 @@ public final class SettingsManager: SettingsStore, ObservableObject, @unchecked 
         set {
             lock.lock()
             defaults.set(newValue, forKey: Keys.skipPermissions)
+            lock.unlock()
+            objectWillChange.send()
+        }
+    }
+
+    public var modelName: String {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return defaults.string(forKey: Keys.modelName) ?? Self.defaultModel
+        }
+        set {
+            lock.lock()
+            defaults.set(newValue, forKey: Keys.modelName)
             lock.unlock()
             objectWillChange.send()
         }

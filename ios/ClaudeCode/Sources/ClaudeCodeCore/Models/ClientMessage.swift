@@ -25,19 +25,33 @@ public enum ClientMessage: Encodable, Sendable {
         public let claudeSessionId: String?
         public let attachments: [AttachmentData]?
         public let skipPermissions: Bool
+        public let model: String?
 
         public init(
             sessionId: String,
             text: String,
             claudeSessionId: String? = nil,
             attachments: [AttachmentData]? = nil,
-            skipPermissions: Bool = false
+            skipPermissions: Bool = false,
+            model: String? = nil
         ) {
             self.sessionId = sessionId
             self.text = text
             self.claudeSessionId = claudeSessionId
             self.attachments = attachments
             self.skipPermissions = skipPermissions
+            self.model = model
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(type, forKey: .type)
+            try container.encode(sessionId, forKey: .sessionId)
+            try container.encode(text, forKey: .text)
+            try container.encodeIfPresent(claudeSessionId, forKey: .claudeSessionId)
+            try container.encodeIfPresent(attachments, forKey: .attachments)
+            try container.encode(skipPermissions, forKey: .skipPermissions)
+            try container.encodeIfPresent(model, forKey: .model)
         }
 
         enum CodingKeys: String, CodingKey {
@@ -47,6 +61,7 @@ public enum ClientMessage: Encodable, Sendable {
             case claudeSessionId = "claude_session_id"
             case attachments
             case skipPermissions = "skip_permissions"
+            case model
         }
     }
 

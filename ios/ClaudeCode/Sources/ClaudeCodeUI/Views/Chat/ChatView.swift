@@ -4,6 +4,7 @@ import ClaudeCodeCore
 /// Main chat view with message list, session tabs, and input bar.
 struct ChatView: View {
     @EnvironmentObject var viewModel: MultiSessionViewModel
+    @State private var showModelPicker = false
 
     var body: some View {
         let activeSession = viewModel.activeSession
@@ -20,6 +21,14 @@ struct ChatView: View {
                 onSelectSession: { viewModel.switchToSession($0) },
                 onCloseSession: { viewModel.closeSession($0) },
                 onNewSession: { viewModel.createSession() }
+            )
+
+            // Per-session model indicator
+            ModelIndicatorView(
+                currentModel: activeSession?.modelName ?? "sonnet",
+                onModelSelected: { model in
+                    viewModel.setSessionModel(viewModel.activeSessionId, model: model)
+                }
             )
 
             // Chat content
@@ -83,6 +92,51 @@ struct ChatView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+    }
+}
+
+// MARK: - Model Indicator
+
+private struct ModelIndicatorView: View {
+    let currentModel: String
+    let onModelSelected: (String) -> Void
+
+    private let models = ["sonnet", "opus", "haiku"]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Model:")
+                .font(Typography.mono(size: 11))
+                .foregroundColor(TerminalColors.onSurface.opacity(0.5))
+
+            Menu {
+                ForEach(models, id: \.self) { model in
+                    Button {
+                        onModelSelected(model)
+                    } label: {
+                        HStack {
+                            Text(model.capitalized)
+                            if currentModel == model {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Text(currentModel)
+                    .font(Typography.mono(size: 11, weight: .bold))
+                    .foregroundColor(TerminalColors.primary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(TerminalColors.surfaceVariant)
+                    .cornerRadius(4)
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .background(TerminalColors.surface)
     }
 }
 
