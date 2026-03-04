@@ -1,8 +1,8 @@
-# Claude Code Mobile -- WebSocket Protocol Specification
+# HAMM-R -- WebSocket Protocol Specification
 
 ## Overview
 
-The Claude Code Mobile protocol is a JSON-over-WebSocket protocol that bridges mobile clients to the Claude Code CLI. A single WebSocket connection carries multiplexed messages for up to 5 concurrent tab sessions, identified by the `session_id` field.
+The HAMM-R protocol is a JSON-over-WebSocket protocol that bridges mobile clients to the Claude Code CLI. A single WebSocket connection carries multiplexed messages for up to 5 concurrent tab sessions, identified by the `session_id` field.
 
 ## Connection
 

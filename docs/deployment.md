@@ -1,4 +1,4 @@
-# Claude Code Mobile -- Deployment Guide
+# HAMM-R -- Deployment Guide
 
 ## Prerequisites
 
@@ -18,7 +18,7 @@ Run the bridge server directly on your Android device in Termux, connecting over
 # Install Termux from F-Droid (not Play Store -- the Play Store version is outdated)
 
 # Open Termux and run the setup script
-cd ~/claude-termux-app/termux
+cd ~/hamm-r/termux
 chmod +x install.sh
 ./install.sh
 
@@ -42,8 +42,8 @@ Run the bridge server on a Linux machine (desktop, server, Raspberry Pi, etc.) a
 
 ```bash
 # Clone the repo
-git clone https://github.com/your-repo/claude-termux-app.git
-cd claude-termux-app/termux
+git clone https://github.com/your-repo/hamm-r.git
+cd hamm-r/termux
 
 # Install dependencies
 pip install -r requirements.txt
@@ -235,7 +235,7 @@ For persistent operation on a Linux server, install the bridge as a systemd serv
 ```bash
 sudo tee /etc/systemd/system/claude-bridge.service << 'EOF'
 [Unit]
-Description=Claude Code WebSocket Bridge Server
+Description=HAMM-R WebSocket Bridge Server
 After=network-online.target
 Wants=network-online.target
 
@@ -248,7 +248,7 @@ Environment=ANTHROPIC_API_KEY=your-key-here
 Environment=AUTH_TOKEN=your-auth-token
 Environment=PATH=/home/your-username/.local/bin:/usr/local/bin:/usr/bin:/bin
 
-ExecStart=/usr/bin/python3 /path/to/claude-termux-app/termux/server.py --host 0.0.0.0 --port 8765
+ExecStart=/usr/bin/python3 /path/to/hamm-r/termux/server.py --host 0.0.0.0 --port 8765
 Restart=on-failure
 RestartSec=5
 
@@ -296,7 +296,7 @@ usage: server.py [-h] [--host HOST] [--port PORT] [--ssl-cert SSL_CERT]
                  [--ssl-key SSL_KEY] [--auth-token AUTH_TOKEN]
                  [--max-sessions MAX_SESSIONS] [--health-port HEALTH_PORT]
 
-Claude Code WebSocket Bridge Server
+HAMM-R WebSocket Bridge Server
 
 options:
   --host HOST              Host to bind to (default: 0.0.0.0)

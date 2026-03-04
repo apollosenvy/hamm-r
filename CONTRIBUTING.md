@@ -1,4 +1,4 @@
-# Contributing to Claude Code Mobile
+# Contributing to HAMM-R
 
 ## Getting Started
 
@@ -9,7 +9,7 @@
 ## Project Structure
 
 ```
-claude-termux-app/
+hamm-r/
   android/          # Android app (Kotlin + Jetpack Compose)
   ios/              # iOS app (Swift + SwiftUI)
   termux/           # Bridge server (Python + asyncio)

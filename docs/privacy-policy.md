@@ -1,16 +1,16 @@
-# Claude Code Mobile -- Privacy Policy
+# HAMM-R -- Privacy Policy
 
 **Last updated:** January 2026
 
 ## Summary
 
-Claude Code Mobile is a self-hosted application. It connects exclusively to a server that you own and operate. The app developers do not collect, store, transmit, or have access to any of your data.
+HAMM-R is a self-hosted application. It connects exclusively to a server that you own and operate. The app developers do not collect, store, transmit, or have access to any of your data.
 
 ---
 
 ## What This App Does
 
-Claude Code Mobile is a mobile client that connects to a WebSocket bridge server running on your own hardware. The bridge server communicates with the Claude Code CLI, which in turn calls the Anthropic API using your own API key. The app is a thin presentation layer; it sends your prompts to your server and displays the responses.
+HAMM-R is a mobile client that connects to a WebSocket bridge server running on your own hardware. The bridge server communicates with the Claude Code CLI, which in turn calls the Anthropic API using your own API key. The app is a thin presentation layer; it sends your prompts to your server and displays the responses.
 
 ## Data Collection
 
@@ -41,7 +41,7 @@ The bridge server holds session data in memory only for the duration of a WebSoc
 
 ### With Anthropic
 
-When you send a prompt, your server forwards it to the Anthropic API using your API key. Anthropic's data handling is governed by [Anthropic's Privacy Policy](https://www.anthropic.com/privacy) and [Terms of Service](https://www.anthropic.com/terms). The Claude Code Mobile app and its developers have no involvement in this communication.
+When you send a prompt, your server forwards it to the Anthropic API using your API key. Anthropic's data handling is governed by [Anthropic's Privacy Policy](https://www.anthropic.com/privacy) and [Terms of Service](https://www.anthropic.com/terms). The HAMM-R app and its developers have no involvement in this communication.
 
 ## Network Communication
 

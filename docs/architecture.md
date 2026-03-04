@@ -1,8 +1,8 @@
-# Claude Code Mobile -- Architecture
+# HAMM-R -- Architecture
 
 ## System Overview
 
-Claude Code Mobile is a cross-platform mobile client that connects to a self-hosted bridge server, which in turn spawns and manages Claude Code CLI subprocesses. The system is designed so that all computation and API access happens on the server side; the mobile clients are thin presentation layers that send prompts, receive streaming responses, and handle tool approval dialogs.
+HAMM-R is a cross-platform mobile client that connects to a self-hosted bridge server, which in turn spawns and manages Claude Code CLI subprocesses. The system is designed so that all computation and API access happens on the server side; the mobile clients are thin presentation layers that send prompts, receive streaming responses, and handle tool approval dialogs.
 
 ```
 +-------------------+          WebSocket (WS/WSS)          +-------------------+
@@ -109,12 +109,12 @@ Claude Code Mobile is a cross-platform mobile client that connects to a self-hos
 - **Language:** Kotlin with Jetpack Compose
 - **Min SDK:** API 26 (Android 8.0)
 - **Key packages:**
-  - `com.claudecode.app.ui` -- Compose UI: `ChatScreen`, `MessageBubble`, `InputBar`, `ApprovalDialog`, `SessionTabBar`, `SettingsScreen`
-  - `com.claudecode.app.viewmodel` -- `MultiSessionViewModel` manages session state, message routing, attachment conversion, and persistence
-  - `com.claudecode.app.network` -- `WebSocketClient` wraps OkHttp WebSocket with auto-reconnect and exponential backoff
-  - `com.claudecode.app.model` -- Data classes: `Session`, `ChatMessage`, `ClientMessage`, `ServerMessage`, `Attachment`, `ActiveTask`
-  - `com.claudecode.app.data` -- Room database: `AppDatabase`, `SessionEntity`, `MessageEntity`, `SessionDao`, `MessageDao`, `SessionRepository`
-  - `com.claudecode.app` -- `Settings` (EncryptedSharedPreferences), `MainActivity`
+  - `com.hammr.app.ui` -- Compose UI: `ChatScreen`, `MessageBubble`, `InputBar`, `ApprovalDialog`, `SessionTabBar`, `SettingsScreen`
+  - `com.hammr.app.viewmodel` -- `MultiSessionViewModel` manages session state, message routing, attachment conversion, and persistence
+  - `com.hammr.app.network` -- `WebSocketClient` wraps OkHttp WebSocket with auto-reconnect and exponential backoff
+  - `com.hammr.app.model` -- Data classes: `Session`, `ChatMessage`, `ClientMessage`, `ServerMessage`, `Attachment`, `ActiveTask`
+  - `com.hammr.app.data` -- Room database: `AppDatabase`, `SessionEntity`, `MessageEntity`, `SessionDao`, `MessageDao`, `SessionRepository`
+  - `com.hammr.app` -- `Settings` (EncryptedSharedPreferences), `MainActivity`
 
 ### iOS App (`ios/ClaudeCode/`)
 
